@@ -7,7 +7,6 @@ function Editor({ contenidoEditor, setContenidoEditor }) {
         value={contenidoEditor}
         onChange={(e) => setContenidoEditor(e.target.value)}
         placeholder="Escribe tu código aquí..."
-        style={{ width: "100%", height: "280px" }}
       />
     </div>
   );

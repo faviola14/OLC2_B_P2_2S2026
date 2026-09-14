@@ -1,18 +1,39 @@
 /* layout.css: Estilos para la estructura general de la aplicación, incluyendo el contenedor principal,
 la barra lateral de archivos, el área de edición y la consola. */
+* {
+    box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
 .container {
     display: grid;
     grid-template-columns: 240px 1fr;
+    width: 100vw;
     height: 100vh;
-    background: #1e1e1e;
+    background: #242235;
+    overflow: hidden;
 }
 
 .archivos {
-    background: #252526;
-    color: #ccc;
+    width: 240px;
+    min-width: 240px;
+    max-width: 240px;
+    height: 100vh;
+    background: #211f31;
+    color: #d8d5e8;
     padding: 12px;
-    border-right: 1px solid #333;
+    border-right: 1px solid #3a364d;
     font-size: 14px;
+    overflow-y: auto;
 }
 
 .archivos ul {
@@ -20,66 +41,132 @@ la barra lateral de archivos, el área de edición y la consola. */
     padding: 0;
     margin: 0;
 }
+
 .archivos h3 {
     font-size: 13px;
-    color: #888;
+    color: #9691aa;
     margin-bottom: 10px;
 }
 
-.archivos div {
-    padding: 6px 8px;
+.archivo-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px;
+    cursor: pointer;
     border-radius: 4px;
+}
+
+.archivo-item:hover {
+    background: #302d42;
+}
+
+.archivo-item.activo {
+    background-color: #9F5A9A;
+    color: white;
+}
+
+.archivo-item span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.btn-eliminar {
+    background: transparent;
+    border: none;
+
+    color: #f70101;
+
     cursor: pointer;
 }
 
-.archivos div:hover {
-    background: #37373d;
+.btn-eliminar:hover {
+    color: #ff4d4d;
 }
 
 .main {
     display: flex;
     flex-direction: column;
+    width: 100%;
+    height: 100vh;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
 }
 
 .barra {
-    background: #2d2d2d;
+    background: #2a273b;
+    height: 50px;
+    min-height: 50px;
+    max-height: 50px;
     padding: 10px;
     display: flex;
     align-items: center;
-    border-bottom: 1px solid #1e1e1e;
+    border-bottom: 1px solid #3a364d;
 }
 
 .editor {
     flex: 1;
-    background: #1e1e1e;
-    color: #d4d4d4;
+    min-height: 0;
+    min-width: 0;
+    background: #252337;
+    color: #d8d5e8;
     font-family: "Consolas", "Courier New", monospace;
     font-size: 14px;
     padding: 16px;
+    overflow: hidden;
+}
+
+.editor textarea {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    background: #252337;
+    color: #d8d5e8;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 14px;
     border: none;
     outline: none;
     resize: none;
+    overflow: auto;
 }
 
-.editor::selection {
-    background: #5A9F63;
+.editor textarea::selection {
+    background: #9F5A9A;
 }
 
 .consola {
-    background-color: #1e1e1e;
-    border-top: 1px solid #333;
-    color: #d4d4d4;
+    background: #252337;
+    border-top: 1px solid #3a364d;
+    color: #d8d5e8;
     font-family: "Consolas", "Courier New", monospace;
     font-size: 13px;
     padding: 12px;
     height: 200px;
-    overflow-y: auto;
-    white-space: pre-wrap;
+    min-height: 200px;
+    max-height: 200px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     text-align: left;
 }
 
+.output {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: auto;
+}
+
+.output pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
 .btn {
-    background: #3c3c3c;
+    background: #383449;
     color: #ffffff;
     border: none;
     padding: 6px 12px;
@@ -91,7 +178,7 @@ la barra lateral de archivos, el área de edición y la consola. */
 }
 
 .btn:hover {
-    background: #5A9F63;
+    background: #9F5A9A;
 }
 
 .btn:active {
@@ -99,7 +186,7 @@ la barra lateral de archivos, el área de edición y la consola. */
 }
 
 .btnA {
-    background: #3c3c3c;
+    background: #383449;
     color: #ffffff;
     border: none;
     padding: 6px 12px;
@@ -112,40 +199,9 @@ la barra lateral de archivos, el área de edición y la consola. */
 }
 
 .btnA:hover {
-    background: #5A9F63;
+    background: #9F5A9A;
 }
 
 .btnA:active {
     transform: scale(0.95);
-}
-
-.archivo-item {
-    display: flex;
-    justify-content: space-between;
-    padding: 6px;
-    cursor: pointer;
-    
-}
-
-.archivo-item.activo {
-    background-color: #5A9F63;
-    color: white;
-    border-radius: 4px;
-}
-
-.archivo-item span {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.btn-eliminar {
-    background: transparent;
-    border: none;
-    color: red;
-    cursor: pointer;
-}
-
-.btn-eliminar:hover {
-    color: #ff4d4d;
 }
