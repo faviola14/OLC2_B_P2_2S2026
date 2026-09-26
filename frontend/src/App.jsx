@@ -8,6 +8,7 @@ function App() {
   const [archivos, setArchivos] = useState([]);
   const [archivoActivo, setArchivoActivo] = useState(null);
   const [output, setOutput] = useState("");
+  const [outputARM, setOutputARM] = useState("");
 
   const fileInputRef = useRef(null);
   const ejecutar = async () => {
@@ -30,7 +31,8 @@ function App() {
             salida += `[${err.tipo}] ${err.descripcion}\n`;
           });
         }
-        setOutput(salida);
+        setOutputARM(data.codigoARM || ""); 
+        setOutput(salida || "");
         setReporteHTML(data.htmlErrores);
       } else {
         let salida = data.consola + "\n\nErrores:\n";
@@ -38,10 +40,12 @@ function App() {
           salida += `[${err.tipo}] ${err.descripcion}\n`;
         });
         setOutput(salida);
+        setOutputARM("");
         setReporteHTML(data.htmlErrores);
       }
     } catch (error) {
       setOutput("Error de conexión con el servidor");
+      setOutputARM("");
     }
   };
 
@@ -127,6 +131,7 @@ function App() {
       setContenidoEditor={actualizarContenido}
       ejecutar={ejecutar}
       output={output}
+      outputARM={outputARM}
       reporteHTML={reporteHTML}
 
       archivos={archivos}

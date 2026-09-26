@@ -2,11 +2,13 @@ import Barra from "../components/Barra";
 import Editor from "../components/Editor";
 import Consola from "../components/Consola";
 import Archivos from "../components/Archivos";
+import ConsolaARM from "../components/ConsolaARM";
 import "../styles/Layout.css";
 /* Layout.jsx: Componente principal que organiza la estructura de la aplicación. */
 
 function Layout({ contenidoEditor, setContenidoEditor, ejecutar, output, reporteHTML, archivos,
-  subirArchivo, seleccionarArchivo, fileInputRef, guardarArchivo, crearArchivo, eliminarArchivo, archivoActivo }) {
+  subirArchivo, seleccionarArchivo, fileInputRef, guardarArchivo, crearArchivo, eliminarArchivo, 
+  archivoActivo, outputARM }) {
   return (
     <div className="container">
       <Archivos
@@ -22,12 +24,15 @@ function Layout({ contenidoEditor, setContenidoEditor, ejecutar, output, reporte
         <div className="main">
         <Barra ejecutar={ejecutar} reporteHTML={reporteHTML} guardarArchivo={guardarArchivo}/>
 
-        <Editor
-          contenidoEditor={contenidoEditor}
-          setContenidoEditor={setContenidoEditor}
-        />
+        <div className="areaEditor">
+          <Editor
+            contenidoEditor={contenidoEditor}
+            setContenidoEditor={setContenidoEditor}
+          />
+          <ConsolaARM outputARM={outputARM} />
+        </div>
         <Consola output={output} />
-
+        
       </div>
       </div>
   );

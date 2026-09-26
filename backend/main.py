@@ -79,7 +79,7 @@ def analizar():
             tabla.generar_reporte_html()
             #tabla_tokens.generar_reporte_html()
 
-            return jsonify({ "ok": True, "consola": consola.obtener(), "errores": lista_errores, "htmlErrores": "" }) 
+            return jsonify({ "ok": True, "consola": consola.obtener(), "errores": lista_errores, "htmlErrores": "", "codigoARM": '''CODIGO ARM''' }) 
         except Exception as e: 
             print(f"\n[El intérprete se detuvo] {type(e).__name__}: {e}")
             print("ERROR DEL BACKEND:") 
