@@ -1,6 +1,7 @@
 import graphviz
 
-from ast_nodes import Nodo, formatear
+from ast_nodes import Nodo
+from valores import formatear
 
 
 IGNORADOS = {'linea', 'columna'}

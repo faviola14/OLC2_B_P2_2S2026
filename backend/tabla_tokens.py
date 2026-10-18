@@ -1,3 +1,4 @@
+import os 
 class TablaTokens:
 
     def __init__(self):
@@ -57,7 +58,7 @@ class TablaTokens:
         html += "</table>"
         html += "</body>"
         html += "</html>"
-
+        os.makedirs("reportes", exist_ok=True)
         with open("reportes/tabla_tokens.html", "w", encoding="utf-8") as archivo:
             archivo.write(html)
 

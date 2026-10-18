@@ -1,3 +1,4 @@
+import os
 class TablaSimbolos:
 
     def __init__(self):
@@ -64,7 +65,7 @@ class TablaSimbolos:
             html += "</table>"
             html += "</body>"
             html += "</html>"
-    
+            os.makedirs("reportes", exist_ok=True)
             with open("reportes/tabla_simbolos.html", "w", encoding="utf-8") as archivo:
                 archivo.write(html)
     
