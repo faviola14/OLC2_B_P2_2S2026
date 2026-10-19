@@ -175,6 +175,7 @@ body,
     flex: 1;
     min-height: 0;
     min-width: 0;
+    display: flex;
     background: var(--color-fondo-editor);
     color: var(--color-texto-secundario);
     font-family: "Consolas", "Courier New", monospace;
@@ -183,18 +184,36 @@ body,
     overflow: hidden;
 }
 
+.numeros-linea {
+    width: 45px;
+    min-width: 45px;
+    background: var(--color-fondo-editor);
+    color: var(--color-texto-apagado);
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 14px;
+    line-height: 22px;
+    padding-top: 0;
+    padding-right: 10px;
+    text-align: right;
+    overflow: hidden;
+    user-select: none;
+}
+
 .editor textarea {
-    width: 100%;
+    flex: 1;
+    width: 0;
     height: 100%;
     box-sizing: border-box;
     background: var(--color-fondo-editor);
     color: var(--color-texto-secundario);
     font-family: "Consolas", "Courier New", monospace;
     font-size: 14px;
+    line-height: 22px;
     border: none;
     outline: none;
     resize: none;
     overflow: auto;
+    padding: 0;
 }
 
 .editor textarea::selection {
@@ -272,4 +291,14 @@ body,
     margin: 0;
     white-space: pre-wrap;
     word-break: break-word;
+}
+
+.tiempo-ejecucion {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-borde);
+    color: var(--color-texto-apagado);
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 12px;
+    text-align: right;
 }
