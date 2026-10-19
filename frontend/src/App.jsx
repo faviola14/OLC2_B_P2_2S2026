@@ -40,7 +40,7 @@ function App() {
           salida += `[${err.tipo}] ${err.descripcion}\n`;
         });
         setOutput(salida);
-        setOutputARM("");
+        setOutputARM(data.codigoARM);
         setReporteHTML(data.htmlErrores);
       }
     } catch (error) {

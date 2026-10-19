@@ -9,6 +9,8 @@ class Consola:
     def obtener(self):
         return "\n".join(self.consola)
 
+    def imprimir(self):
+        print(self.obtener())
 
 if __name__ == '__main__':
     consola = Consola()
@@ -17,3 +19,4 @@ if __name__ == '__main__':
     consola.agregar(resultado)
 
     print(consola.obtener())
+    consola.imprimir()
