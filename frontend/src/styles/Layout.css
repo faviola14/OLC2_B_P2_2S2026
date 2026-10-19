@@ -221,6 +221,8 @@ body,
 }
 
 .consola {
+    flex: 1;
+    min-width: 0;
     background: var(--color-fondo-editor);
     border-top: 1px solid var(--color-borde);
     color: var(--color-texto-secundario);
@@ -255,20 +257,21 @@ body,
     flex: 1;
     min-height: 0;
     min-width: 0;
-    gap: 0;
 }
 
 .areaEditor .editor {
-    flex: 3;
+    flex: 1;
+    width: 100%;
     min-width: 0;
     min-height: 0;
 }
 
 .consolaARM {
-    flex: 2;
+    flex: 1;
     min-width: 0;
     min-height: 0;
     background: var(--color-fondo-editor);
+    border-top: 1px solid var(--color-borde);
     border-left: 1px solid var(--color-borde);
     color: var(--color-texto-secundario);
     font-family: "Consolas", "Courier New", monospace;
@@ -301,4 +304,50 @@ body,
     font-family: "Consolas", "Courier New", monospace;
     font-size: 12px;
     text-align: right;
+}
+
+.areaConsolas {
+    display: flex;
+    width: 100%;
+    height: 240px;
+    min-height: 240px;
+    max-height: 240px;
+    min-width: 0;
+}
+
+.infoAplicacion {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 10px 4px 14px 4px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--color-borde);
+}
+
+.logoAplicacion {
+    width: 40px;
+    height: 40px;
+    object-fit: contain;
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+.textoAplicacion {
+    min-width: 0;
+}
+
+.nombreAplicacion {
+    color: var(--color-texto);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 18px;
+    white-space: nowrap;
+}
+
+.descripcionAplicacion {
+    color: var(--color-texto-apagado);
+    font-size: 8.3px;
+    line-height: 14px;
+    margin-top: 2px;
+    white-space: nowrap;
 }

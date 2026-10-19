@@ -39,7 +39,7 @@ function App() {
       } else {
         let salida = data.consola + "\n\nErrores:\n";
         data.errores.forEach(err => {
-          salida += `[${err.tipo}] ${err.descripcion}\n`;
+          salida += `[Error ${err.tipo}] Línea: ${err.linea}, Columna: ${err.columna} \n  ${err.descripcion} \n`;
         });
         setOutput(salida);
         setOutputARM(data.codigoARM);

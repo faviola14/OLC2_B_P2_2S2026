@@ -29,10 +29,12 @@ function Layout({ contenidoEditor, setContenidoEditor, ejecutar, output, reporte
             contenidoEditor={contenidoEditor}
             setContenidoEditor={setContenidoEditor}
           />
-          <ConsolaARM outputARM={outputARM} />
         </div>
-        <Consola output={output}  tiempo={tiempo}/>
-        
+
+        <div className="areaConsolas">
+          <Consola output={output} tiempo={tiempo}/>
+          <ConsolaARM outputARM={outputARM}/>
+        </div>
       </div>
       </div>
   );

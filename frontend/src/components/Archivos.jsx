@@ -3,6 +3,26 @@ creación y subida de archivos. */
 function Archivos({ archivos, seleccionarArchivo, eliminarArchivo, crearArchivo, subirArchivo, fileInputRef, archivoActivo }) {
   return (
     <div className="archivos">
+
+      <div className="infoAplicacion">
+
+        <img src="/pom.png" alt="OxigenScript" className="logoAplicacion"/>
+        
+        <div className="textoAplicacion">
+
+          <div className="nombreAplicacion">
+            OxigenScript
+          </div>
+
+          <div className="descripcionAplicacion">
+            Intérprete de un lenguaje inspirado en Rust
+          </div>
+
+        </div>
+
+      </div>
+
+      
       <h3>Archivos</h3>
 
       <button className="btnA" onClick={() => fileInputRef.current.click()}>
