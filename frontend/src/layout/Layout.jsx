@@ -8,7 +8,7 @@ import "../styles/Layout.css";
 
 function Layout({ contenidoEditor, setContenidoEditor, ejecutar, output, reporteHTML, archivos,
   subirArchivo, seleccionarArchivo, fileInputRef, guardarArchivo, crearArchivo, eliminarArchivo, 
-  archivoActivo, outputARM }) {
+  archivoActivo, outputARM, tiempo }) {
   return (
     <div className="container">
       <Archivos
@@ -31,7 +31,7 @@ function Layout({ contenidoEditor, setContenidoEditor, ejecutar, output, reporte
           />
           <ConsolaARM outputARM={outputARM} />
         </div>
-        <Consola output={output} />
+        <Consola output={output}  tiempo={tiempo}/>
         
       </div>
       </div>

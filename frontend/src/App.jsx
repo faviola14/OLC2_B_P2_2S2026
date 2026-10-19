@@ -9,6 +9,7 @@ function App() {
   const [archivoActivo, setArchivoActivo] = useState(null);
   const [output, setOutput] = useState("");
   const [outputARM, setOutputARM] = useState("");
+  const [tiempo, setTiempo] = useState(0);
 
   const fileInputRef = useRef(null);
   const ejecutar = async () => {
@@ -23,6 +24,7 @@ function App() {
         })
       });
       const data = await res.json();
+      setTiempo(data.tiempo || 0);
       if (data.ok) {
         let salida = data.consola;
         if (data.errores.length > 0) {
@@ -46,6 +48,7 @@ function App() {
     } catch (error) {
       setOutput("Error de conexión con el servidor");
       setOutputARM("");
+      setTiempo(0);
     }
   };
 
@@ -133,6 +136,7 @@ function App() {
       output={output}
       outputARM={outputARM}
       reporteHTML={reporteHTML}
+      tiempo={tiempo}
 
       archivos={archivos}
       subirArchivo={subirArchivo}
