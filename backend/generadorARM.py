@@ -4,6 +4,7 @@ from collections import namedtuple
 
 from visitante import Visitante
 from ast_nodes import Funcion, Literal, Llamada
+from runtime_arm64 import rutina_rt, bss_rt
 from valores import ( Char, TIPOS_SUMA, TIPOS_RESTA, TIPOS_MULTIPLICACION, TIPOS_DIVISION, TIPOS_MOD, 
                         TIPOS_RELACIONAL, )
 
@@ -121,6 +122,7 @@ class GeneradorARM64(Visitante):
         self.usa_f64 = False
         self.usa_div_cero = False
         self.usa_fuera_rango = False
+        self.rt = set()                 
 
     def registrar(self, nodo, mensaje):
         self.hubo_errores = True
@@ -199,6 +201,9 @@ class GeneradorARM64(Visitante):
     def guardar_local(self, reg, offset, comentario=None):
         self.emitir(f'str {reg}, {self.direccion_local(offset)}', comentario)
 
+    def requiere(self, nombre):
+        self.rt.add(nombre)
+
     def emitir_valor_por_defecto(self, tipo):
         if tipo == 'String':
             self.cargar_direccion('x0', self.cadena(''))
@@ -239,8 +244,8 @@ class GeneradorARM64(Visitante):
         return info
 
     def valor_literal(self, expr):
-        if isinstance(expr, Llamada) and expr.nombre == 'String::from' and len(expr.argumentos) == 1:
-            expr = expr.argumentos[0]
+        #if isinstance(expr, Llamada) and expr.nombre == 'String::from' and len(expr.argumentos) == 1:
+            #expr = expr.argumentos[0]
         if isinstance(expr, Literal):
             if isinstance(expr.valor, bool):
                 return 'true' if expr.valor else 'false'
@@ -426,10 +431,79 @@ class GeneradorARM64(Visitante):
         return 'i32'
 
     def visitar_Metodo(self, nodo):
-        if nodo.nombre != 'len' or nodo.argumentos:
-            self.error(nodo, f"El método '{nodo.nombre}' todavía no está soportado por el generador.")
-        t = self.visitar(nodo.objeto)
-        return self.emitir_len(nodo, t)
+        n, args = nodo.nombre, nodo.argumentos
+        t = self.visitar(nodo.objeto)                 
+
+        if n == 'len' and not args:
+            return self.emitir_len(nodo, t)
+
+        if n in ('to_uppercase', 'to_lowercase') and not args:
+            if t != 'String':
+                self.error(nodo, f"El método '{n}' solo es válido para String, no {t}.")
+            clave = 'upper' if n == 'to_uppercase' else 'lower'
+            self.requiere(clave)
+            self.emitir(f'bl rt_{clave}', 'x0 = copia del String convertida')
+            return 'String'
+
+        if n == 'reverse' and not args:
+            if not t.startswith('['):
+                self.error(nodo, f"El método 'reverse' solo es válido para arreglos, no {t}.")
+            self.requiere('arr_reverse')
+            self.emitir('bl rt_arr_reverse', 'invierte el arreglo en el lugar')
+            return '()'
+
+        if n == 'contains' and len(args) == 1:
+            self.emitir(EMPUJAR, 'guardar el objeto')
+            ta = self.visitar(args[0])
+            self.emitir('mov x1, x0', 'x1 = valor buscado')
+            self.emitir(SACAR, 'x0 = el objeto')
+            if t == 'String':
+                if ta != 'String':
+                    self.error(nodo, f"contains sobre un String espera un String, no {ta}.")
+                self.emitir('bl strstr', 'x0 = dirección de la coincidencia o 0')
+                self.emitir('cmp x0, #0')
+                self.emitir('cset x0, ne', 'x0 = 1 si lo contiene')
+                return 'bool'
+            if t.startswith('['):
+                elem = t[1:-1]
+                if elem not in ('i32', 'bool', 'char') or ta != elem:
+                    self.error(nodo, f"contains sobre {t} espera un {elem} "
+                                        f"(solo i32, bool y char), no {ta}.")
+                self.requiere('arr_contains')
+                self.emitir('bl rt_arr_contains', 'x0 = 1 si el arreglo lo contiene')
+                return 'bool'
+            self.error(nodo, f"contains no es válido para el tipo {t}.")
+
+        if n == 'replace' and len(args) == 2:
+            if t != 'String':
+                self.error(nodo, f"El método 'replace' solo es válido para String, no {t}.")
+            self.emitir(EMPUJAR, 'guardar el texto')
+            t1 = self.visitar(args[0])
+            self.emitir(EMPUJAR, 'guardar lo que se busca')
+            t2 = self.visitar(args[1])
+            if t1 != 'String' or t2 != 'String':
+                self.error(nodo, "replace espera dos String.")
+            self.emitir('mov x2, x0', 'x2 = reemplazo')
+            self.emitir('ldr x1, [sp], #16', 'x1 = lo que se busca')
+            self.emitir('ldr x0, [sp], #16', 'x0 = el texto')
+            self.requiere('replace')
+            self.emitir('bl rt_replace', 'x0 = String nuevo')
+            return 'String'
+
+        if n == 'split' and len(args) == 1:
+            if t != 'String':
+                self.error(nodo, f"El método 'split' solo es válido para String, no {t}.")
+            self.emitir(EMPUJAR, 'guardar el texto')
+            ta = self.visitar(args[0])
+            if ta != 'String':
+                self.error(nodo, "split espera un String como separador.")
+            self.emitir('mov x1, x0', 'x1 = separador')
+            self.emitir(SACAR, 'x0 = el texto')
+            self.requiere('split')
+            self.emitir('bl rt_split', 'x0 = arreglo de Strings')
+            return '[String]'
+
+        self.error(nodo, f"El método '{n}' todavía no está soportado por el generador.")
 
     def llamada_embebida(self, nodo):
         n, args = nodo.nombre, nodo.argumentos
@@ -448,6 +522,17 @@ class GeneradorARM64(Visitante):
         if n == 'len' and len(args) == 1:
             t = self.visitar(args[0])
             return self.emitir_len(nodo, t)
+        if n == 'random' and len(args) == 2:
+            t1 = self.visitar(args[0])
+            self.emitir(EMPUJAR, 'guardar el mínimo')
+            t2 = self.visitar(args[1])
+            if t1 != 'i32' or t2 != 'i32':
+                self.error(nodo, f"random espera dos i32, no {t1} y {t2}.")
+            self.emitir('mov x1, x0', 'x1 = máximo')
+            self.emitir(SACAR, 'x0 = mínimo')
+            self.requiere('random')
+            self.emitir('bl rt_random', 'x0 = entero aleatorio en [mínimo, máximo]')
+            return 'i32'
         self.error(nodo, f"La función embebida '{n}' todavía no está soportada por el generador.")
 
     def visitar_Llamada(self, nodo):
@@ -678,6 +763,14 @@ class GeneradorARM64(Visitante):
                 buffer = self.nuevo_buffer_f64()
                 self.cargar_direccion('x1', buffer)
                 self.emitir('bl f64_a_texto', 'x0 = texto del double (buffer propio)')
+                t = 'String'
+            elif t.startswith('['):
+                tipo_elem = {'i32': 0, 'String': 1, 'bool': 2, 'char': 3}.get(t[1:-1])
+                if tipo_elem is None:
+                    self.error(arg, f"No se puede imprimir un arreglo de {t[1:-1]} todavía.")
+                self.requiere('arr_texto')
+                self.emitir(f'mov x1, #{tipo_elem}', 'tipo de elemento para imprimir')
+                self.emitir('bl rt_arr_a_texto', 'x0 = texto del arreglo')
                 t = 'String'
             elif t not in ('i32', 'char', 'String'):
                 self.error(arg, f"No se puede imprimir un valor de tipo {t} todavía.")
@@ -957,6 +1050,17 @@ class GeneradorARM64(Visitante):
     mov w0, #1
     bl exit
 '''
+        if 'random' in self.rt:
+            etiqueta = self.cadena('Error: random(min, max) con max menor que min.\n')
+            texto += f'''
+// Error en ejecución: rango inválido en random
+.Lrandom_rango:
+    adrp x0, {etiqueta}
+    add x0, x0, :lo12:{etiqueta}
+    bl printf
+    mov w0, #1
+    bl exit
+'''
         return texto
 
     def rutina_f64(self):
@@ -1006,6 +1110,8 @@ f64_a_texto:
     def ensamblar_archivo(self):
         rutinas = (RUTINA_ALLOC if self.usa_heap else '')
         rutinas += self.rutina_f64() if self.usa_f64 else ''
+        for nombre in sorted(self.rt):
+            rutinas += rutina_rt(nombre, self.cadena)
         rutinas += self.rutinas_de_error()      
 
         datos = '\n'.join(
@@ -1013,10 +1119,9 @@ f64_a_texto:
             for texto, etiqueta in self.cadenas.items()
         )
         bss = ''
-        if self.buffers_f64:
-            bss = ('\n// --- Buffers para imprimir doubles ---\n'
-                    '.section .bss\n.balign 8\n'
-                    + ''.join(f'{b}:\n    .skip 64\n' for b in self.buffers_f64))
+        variables = ''.join(f'{b}:\n    .skip 64\n' for b in self.buffers_f64) + bss_rt(self.rt)
+        if variables:
+            bss = '\n// --- Variables sin inicializar (.bss) ---\n.section .bss\n.balign 8\n' + variables
         funciones = '\n'.join(self.textos_de_funciones)
 
         return f'''// ==========================================================
