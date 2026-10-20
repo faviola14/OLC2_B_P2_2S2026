@@ -69,24 +69,23 @@ def analizar():
         print("AST construido.")
 
         asm, salida_qemu, tiempo, resultado = "", "", 0.0, None
-        if not errores_previos:
-            gen = GeneradorARM64(errores, tabla)
-            asm = gen.generar(arbol) or ""
-            if asm:
-                ruta_asm = os.path.join(REPORTES_DIR, "salida.s")
-                with open(ruta_asm, "w", encoding="utf-8") as f:
-                    f.write(asm)
-                inicio = time.time()
-                resultado = compilar_texto_asm(asm)
-                tiempo = round(time.time() - inicio, 4)
-                salida_qemu = resultado["salida"]
+        gen = GeneradorARM64(errores, tabla)
+        asm = gen.generar(arbol) or ""
+        if asm:
+            ruta_asm = os.path.join(REPORTES_DIR, "salida.s")
+            with open(ruta_asm, "w", encoding="utf-8") as f:
+                f.write(asm)
+            inicio = time.time()
+            resultado = compilar_texto_asm(asm)
+            tiempo = round(time.time() - inicio, 4)
+            salida_qemu = resultado["salida"]
 
         titulo("CÓDIGO ARM64 GENERADO")
         if asm:
             print(asm)
             print(f"Escrito en: {os.path.join(REPORTES_DIR, 'salida.s')}")
         else:
-            print("(no se generó código: hay errores léxicos/sintácticos o falta 'main')")
+            print("(no se generó código: falta la función 'main')")
 
         titulo("ENSAMBLADO, ENLACE Y EJECUCIÓN (QEMU)")
         if resultado is not None:
@@ -128,7 +127,7 @@ def analizar():
             print("Mientras tanto, peguen el contenido de ast.dot en "
                     "https://dreampuf.github.io/GraphvizOnline/")
 
-        if COMPARAR_CON_INTERPRETE and not errores_previos:
+        if COMPARAR_CON_INTERPRETE:
             titulo("SALIDA DEL INTÉRPRETE (referencia)")
             try:
                 consola_ref = Consola()

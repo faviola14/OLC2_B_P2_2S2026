@@ -35,7 +35,7 @@ FUNCIONES_EMBEBIDAS = (
 )
 ESCAPES_CHAR = {'\\n': 10, '\\t': 9, '\\r': 13, '\\\\': 92, "\\'": 39, '\\0': 0}
 
-Simbolo = namedtuple('Simbolo', 'offset tipo mutable')
+Simbolo = namedtuple('Simbolo', 'offset tipo mutable longitud', defaults=(None,))
 
 class ErrorGeneracion(Exception):
     """Un error ya registrado en `errores`; solo sirve para abortar la sentencia."""
@@ -193,7 +193,6 @@ class GeneradorARM64(Visitante):
         self.emitir(f'adrp {reg}, {etiqueta}', 'página del dato')
         self.emitir(f'add {reg}, {reg}, :lo12:{etiqueta}', 'más el desplazamiento')
 
-
     def direccion_local(self, offset):
         if offset <= 256:
             return f'[x29, #-{offset}]'
@@ -231,8 +230,8 @@ class GeneradorARM64(Visitante):
         self.proximo_offset += 16
         return self.proximo_offset
 
-    def declarar(self, nombre, offset, tipo, mutable):
-        self.ambitos[-1][nombre] = Simbolo(offset, tipo, mutable) 
+    def declarar(self, nombre, offset, tipo, mutable, longitud=None):
+        self.ambitos[-1][nombre] = Simbolo(offset, tipo, mutable, longitud)
 
     def declarar_fallida(self, nodo, offset, mutable=True):
         self.declarar(nodo.nombre, offset, 'None', mutable)
@@ -414,10 +413,18 @@ class GeneradorARM64(Visitante):
         self.cargar_constante('x0', bytes_, f'{bytes_} bytes')
         self.emitir('bl alloc', 'x0 = dirección del bloque en el heap')
 
+    def verificar_indice_constante(self, nodo, info):
+        indice = nodo.indice
+        if (isinstance(indice, Literal) and isinstance(indice.valor, int)
+                and not isinstance(indice.valor, bool) and info.longitud is not None
+                and not (0 <= indice.valor < info.longitud)):
+            self.error(nodo, "Índice fuera de los límites del arreglo.")
+
     def visitar_Indexado(self, nodo):
         info = self.simbolo(nodo, nodo.nombre)
-        if not info.tipo.startswith('['):
+        if not es_coleccion(info.tipo):
             self.error(nodo, f"'{nodo.nombre}' no es un arreglo, no se puede indexar.")
+        self.verificar_indice_constante(nodo, info)
         ti = self.visitar(nodo.indice)
         if ti != 'i32':
             self.error(nodo, f"El índice debe ser i32, no {ti}.")
@@ -426,10 +433,13 @@ class GeneradorARM64(Visitante):
         self.emitir('ldr x2, [x1]', 'x2 = longitud')
         self.emitir('cmp x0, x2')
         self.emitir('b.hs .Lfuera_rango', 'índice >= longitud (o negativo): error')
-        self.emitir('add x1, x1, #8', 'saltar la celda de longitud')
+        if es_slice(info.tipo):
+            self.emitir('ldr x1, [x1, #8]', 'x1 = dirección del primer elemento del slice')
+        else:
+            self.emitir('add x1, x1, #8', 'saltar la celda de longitud')
         self.emitir('ldr x0, [x1, x0, lsl #3]', f'x0 = {nodo.nombre}[i]')
-        return info.tipo[1:-1]
-    
+        return tipo_elemento(info.tipo)
+
     def visitar_Slice(self, nodo):
         info = self.simbolo(nodo, nodo.nombre)
         if not es_coleccion(info.tipo):
@@ -465,8 +475,8 @@ class GeneradorARM64(Visitante):
 
 
     def emitir_len(self, nodo, tipo):
-        if tipo.startswith('['):
-            self.emitir('ldr x0, [x0]', 'x0 = longitud del arreglo')
+        if es_coleccion(tipo):
+            self.emitir('ldr x0, [x0]', 'x0 = longitud del arreglo o slice')
         elif tipo == 'String':
             self.emitir('bl strlen', 'x0 = longitud del String')
         else:
@@ -560,7 +570,7 @@ class GeneradorARM64(Visitante):
             return 'String'
         if n == 'typeof' and len(args) == 1:
             t = self.visitar(args[0])
-            self.cargar_direccion('x0', self.cadena('array' if t.startswith('[') else t))
+            self.cargar_direccion('x0', self.cadena('array' if es_coleccion(t) else t))
             return 'String'
         if n == 'len' and len(args) == 1:
             t = self.visitar(args[0])
@@ -616,8 +626,8 @@ class GeneradorARM64(Visitante):
             try:
                 t = self.visitar(nodo.expresion_inicial)
                 if t != tipo:
-                    self.error(nodo, f"No es posible asignar un valor de tipo {t} "
-                                        f"a una variable de tipo {tipo}.")
+                    self.error(nodo.expresion_inicial, f"No es posible asignar un valor de tipo {t} "
+                                                        f"a una variable de tipo {tipo}.")
             except ErrorGeneracion:
                 del self.lineas[marca:]
                 self.emitir_valor_por_defecto(tipo)
@@ -662,7 +672,7 @@ class GeneradorARM64(Visitante):
             del self.lineas[marca:]
             self.declarar_fallida(nodo, offset)
             raise
-        self.declarar(nodo.nombre, offset, f'[{tipo_elem}]', mutable=True)
+        self.declarar(nodo.nombre, offset, f'[{tipo_elem}]', mutable=True, longitud=n)
         self.registrar_simbolo(nodo.nombre, 'Arreglo', f'[{tipo_elem}; {n}]', nodo)
 
     def generar_arreglo(self, nodo, offset):
@@ -752,15 +762,16 @@ class GeneradorARM64(Visitante):
 
     def visitar_AsignacionIndexada(self, nodo):
         info = self.simbolo(nodo, nodo.nombre)
-        if not info.tipo.startswith('['):
+        if not es_coleccion(info.tipo):
             self.error(nodo, f"'{nodo.nombre}' no es un arreglo, no se puede indexar.")
+        self.verificar_indice_constante(nodo, info)
         self.lineas.append('')
         self.comentario(f"{nodo.nombre}[...] = ...  — línea {nodo.linea}")
 
         t = self.visitar(nodo.expresion)
-        if t != info.tipo[1:-1]:
+        if t != tipo_elemento(info.tipo):
             self.error(nodo, f"No es posible asignar un valor de tipo {t} "
-                                f"a un elemento de tipo {info.tipo[1:-1]}.")
+                                f"a un elemento de tipo {tipo_elemento(info.tipo)}.")
         self.emitir(EMPUJAR, 'guardar el valor mientras se calcula el índice')
         ti = self.visitar(nodo.indice)
         if ti != 'i32':
@@ -772,7 +783,10 @@ class GeneradorARM64(Visitante):
         self.emitir('ldr x3, [x2]', 'x3 = longitud')
         self.emitir('cmp x1, x3')
         self.emitir('b.hs .Lfuera_rango', 'índice fuera de rango: error')
-        self.emitir('add x2, x2, #8')
+        if es_slice(info.tipo):
+            self.emitir('ldr x2, [x2, #8]', 'primer elemento del slice (escribe en el original)')
+        else:
+            self.emitir('add x2, x2, #8')
         self.emitir('str x0, [x2, x1, lsl #3]', f'{nodo.nombre}[i] = x0')
 
     def nuevo_buffer_f64(self):
