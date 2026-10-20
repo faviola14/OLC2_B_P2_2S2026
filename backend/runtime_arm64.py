@@ -273,24 +273,29 @@ def _arr_a_texto(cadena):
     return f'''
 // ----------------------------------------------------------
 // rt_arr_a_texto: convierte un arreglo a texto: [10, 20] / ["a", "b"]
-//   entrada: x0 = arreglo, x1 = tipo de elemento
-//            (0 = i32, 1 = String, 2 = bool, 3 = char)
+//   entrada: x0 = arreglo o slice, x1 = tipo de elemento
+//            (0 = i32, 1 = String, 2 = bool, 3 = char; +16 si x0 es un slice)
 //   salida:  x0 = String nuevo (malloc)
 // ----------------------------------------------------------
 rt_arr_a_texto:
-    stp x29, x30, [sp, #-80]!
+    stp x29, x30, [sp, #-96]!
     mov x29, sp
     stp x19, x20, [sp, #16]
     stp x21, x22, [sp, #32]
     stp x23, x24, [sp, #48]
     stp x25, x26, [sp, #64]
-    mov x19, x0                  // x19 = arreglo
-    mov x20, x1                  // x20 = tipo de elemento
+    str x27, [sp, #80]
+    mov x19, x0                  // x19 = arreglo o slice
+    and x20, x1, #15             // x20 = tipo de elemento
+    add x27, x19, #8             // x27 = primer elemento de un arreglo
+    tbz x1, #4, .Lat_base        // bit 4 encendido = es un slice
+    ldr x27, [x19, #8]           // slice: el primer elemento está en la 2.ª celda
+.Lat_base:
     ldr x21, [x19]               // x21 = cantidad
     mov x22, #8                  // x22 = tamaño del buffer: "[" "]" 0 + holgura
     cmp x20, #1
     b.ne .Lat_fijo
-    add x23, x19, #8             // Strings: sumar el largo de cada uno
+    mov x23, x27                 // Strings: sumar el largo de cada uno
     mov x24, x21
 .Lat_largo:
     cbz x24, .Lat_reservar
@@ -310,7 +315,7 @@ rt_arr_a_texto:
     mov x26, x0                  // x26 = dónde se escribe
     mov w2, #91                  // '['
     strb w2, [x26], #1
-    add x23, x19, #8             // x23 = primera celda
+    mov x23, x27                 // x23 = primera celda
     mov x24, #0                  // x24 = índice
 .Lat_elem:
     cmp x24, x21
@@ -359,11 +364,12 @@ rt_arr_a_texto:
     strb w2, [x26], #1
     strb wzr, [x26]              // byte 0 final
     mov x0, x25
+    ldr x27, [sp, #80]
     ldp x25, x26, [sp, #64]
     ldp x23, x24, [sp, #48]
     ldp x21, x22, [sp, #32]
     ldp x19, x20, [sp, #16]
-    ldp x29, x30, [sp], #80
+    ldp x29, x30, [sp], #96
     ret
 '''
 

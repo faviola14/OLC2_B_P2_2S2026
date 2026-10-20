@@ -88,6 +88,15 @@ def tipo_a_texto(tipo):
         return f'[{tipo[0]}]'
     return tipo if tipo is not None else '()'
 
+def es_slice(tipo):
+    return tipo.startswith('&[')
+
+def es_coleccion(tipo):
+    return tipo.startswith('[') or tipo.startswith('&[')
+
+def tipo_elemento(tipo):
+    return tipo[2:-1] if es_slice(tipo) else tipo[1:-1]
+
 
 def bits_de_f64(valor):
     return struct.unpack('<Q', struct.pack('<d', valor))[0]
@@ -420,6 +429,40 @@ class GeneradorARM64(Visitante):
         self.emitir('add x1, x1, #8', 'saltar la celda de longitud')
         self.emitir('ldr x0, [x1, x0, lsl #3]', f'x0 = {nodo.nombre}[i]')
         return info.tipo[1:-1]
+    
+    def visitar_Slice(self, nodo):
+        info = self.simbolo(nodo, nodo.nombre)
+        if not es_coleccion(info.tipo):
+            self.error(nodo, f"'{nodo.nombre}' no es un arreglo, no se puede tomar un slice.")
+        ti = self.visitar(nodo.inicio)
+        if ti != 'i32':
+            self.error(nodo, f"El inicio de un slice debe ser i32, no {ti}.")
+        self.emitir(EMPUJAR, 'guardar el inicio')
+        tf = self.visitar(nodo.fin)
+        if tf != 'i32':
+            self.error(nodo, f"El fin de un slice debe ser i32, no {tf}.")
+        self.usa_fuera_rango = True
+        self.emitir('mov x2, x0', 'x2 = fin (no incluido)')
+        self.emitir('ldr x1, [sp], #16', 'x1 = inicio')
+        self.cargar_local('x3', info.offset, f'x3 = {nodo.nombre} (puntero)')
+        self.emitir('ldr x4, [x3]', 'x4 = longitud de lo que se corta')
+        self.emitir('cmp x2, x4')
+        self.emitir('b.hi .Lfuera_rango', 'fin > longitud (o negativo): error')
+        self.emitir('cmp x1, x2')
+        self.emitir('b.hi .Lfuera_rango', 'inicio > fin (o negativo): error')
+        if es_slice(info.tipo):
+            self.emitir('ldr x5, [x3, #8]', 'x5 = primer elemento de la fuente')
+        else:
+            self.emitir('add x5, x3, #8', 'x5 = primer elemento del arreglo')
+        self.emitir('add x5, x5, x1, lsl #3', 'x5 = dirección del elemento [inicio]')
+        self.emitir('sub x2, x2, x1', 'x2 = longitud del slice')
+        self.emitir('stp x2, x5, [sp, #-16]!', 'alloc pisa x0-x5: guardarlos')
+        self.emitir_alloc(16)
+        self.emitir('ldp x2, x5, [sp], #16')
+        self.emitir('str x2, [x0]', 'celda 0 = longitud')
+        self.emitir('str x5, [x0, #8]', 'celda 1 = dirección del primer elemento')
+        return '&[' + tipo_elemento(info.tipo) + ']'
+
 
     def emitir_len(self, nodo, tipo):
         if tipo.startswith('['):
@@ -764,12 +807,13 @@ class GeneradorARM64(Visitante):
                 self.cargar_direccion('x1', buffer)
                 self.emitir('bl f64_a_texto', 'x0 = texto del double (buffer propio)')
                 t = 'String'
-            elif t.startswith('['):
-                tipo_elem = {'i32': 0, 'String': 1, 'bool': 2, 'char': 3}.get(t[1:-1])
+            elif es_coleccion(t):
+                tipo_elem = {'i32': 0, 'String': 1, 'bool': 2, 'char': 3}.get(tipo_elemento(t))
                 if tipo_elem is None:
-                    self.error(arg, f"No se puede imprimir un arreglo de {t[1:-1]} todavía.")
+                    self.error(arg, f"No se puede imprimir un arreglo de {tipo_elemento(t)} todavía.")
                 self.requiere('arr_texto')
-                self.emitir(f'mov x1, #{tipo_elem}', 'tipo de elemento para imprimir')
+                codigo = tipo_elem + (16 if es_slice(t) else 0)
+                self.emitir(f'mov x1, #{codigo}', 'tipo de elemento (+16 si es un slice)')
                 self.emitir('bl rt_arr_a_texto', 'x0 = texto del arreglo')
                 t = 'String'
             elif t not in ('i32', 'char', 'String'):
