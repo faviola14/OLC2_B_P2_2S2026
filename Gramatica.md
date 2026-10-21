@@ -53,6 +53,7 @@
                 | <asignacionindexada> PUNTOYCOMA
                 | <loop>
                 | <while>
+                | <dowhile>
                 | <break> PUNTOYCOMA
                 | <continue> PUNTOYCOMA
                 | <return> PUNTOYCOMA
@@ -76,6 +77,7 @@
                       | <print>
                       | <loop>
                       | <while>
+                      | <dowhile>
                       | <break>
                       | <continue>
                       | <return>
@@ -86,9 +88,9 @@
              | LET MUT IDENTIFICADOR
              | LET IDENTIFICADOR
 
-<inicializacion> ::= DOSPUNTOS TIPO IGUAL <expresion>
+<inicializacion> ::= DOSPUNTOS <tipot> IGUAL <expresion>
                    | IGUAL <expresion>
-                   | DOSPUNTOS TIPO
+                   | DOSPUNTOS <tipot>
                    | IGUAL <estructura>
 
 <tipot> ::= TIPO
@@ -100,12 +102,13 @@
             | LET MUT IDENTIFICADOR IGUAL <arregloasignacion>
             | LET IDENTIFICADOR IGUAL <arregloasignacion>
 
-<arreglotipo> ::= CORCHETEIZQ TIPO PUNTOYCOMA <expresion> CORCHETEDER
+<arreglotipo> ::= CORCHETEIZQ <tipot> PUNTOYCOMA <expresion> CORCHETEDER
 
 <arregloasignacion> ::= CORCHETEIZQ <lista> CORCHETEDER
                       | CORCHETEIZQ <expresion> PUNTOYCOMA ENTERO CORCHETEDER
 
 <indexado> ::= IDENTIFICADOR CORCHETEIZQ <expresion> CORCHETEDER
+             | <indexado> CORCHETEIZQ <expresion> CORCHETEDER
 
 <slicecompleto> ::= LET IDENTIFICADOR IGUAL <slice>
 
@@ -113,7 +116,7 @@
 
 <asignacion> ::= IDENTIFICADOR IGUAL <expresion>
 
-<asignacionindexada> ::= IDENTIFICADOR CORCHETEIZQ <expresion> CORCHETEDER IGUAL <expresion>
+<asignacionindexada> ::= <indexado> IGUAL <expresion>
 
 <expresion> ::= <literal>
               | IDENTIFICADOR
@@ -176,6 +179,8 @@
 <tag> ::= COMILLA IDENTIFICADOR
 
 <while> ::= WHILE <expresion> <bloque>
+
+<dowhile> ::= LOOP <bloque> WHILE <expresion>
 
 <break> ::= BREAK
           | BREAK <tag>
