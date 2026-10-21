@@ -2,7 +2,7 @@
 
 ## Forma BNF
 
-# Gramática BNF
+### Gramática BNF
 
 ```bnf
 <programa> ::= <elementos>
