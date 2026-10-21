@@ -3,7 +3,7 @@ import traceback
 from collections import namedtuple
 
 from visitante import Visitante
-from ast_nodes import ArregloLiteral, Funcion, Literal, Llamada
+from ast_nodes import ArregloLiteral, Funcion, Literal, Llamada, Variable
 from runtime_arm64 import rutina_rt, bss_rt
 from valores import ( Char, TIPOS_SUMA, TIPOS_RESTA, TIPOS_MULTIPLICACION, TIPOS_DIVISION, TIPOS_MOD, 
                         TIPOS_RELACIONAL, )
@@ -262,11 +262,13 @@ class GeneradorARM64(Visitante):
         return info
 
     def valor_literal(self, expr):
-        #if isinstance(expr, Llamada) and expr.nombre == 'String::from' and len(expr.argumentos) == 1:
-            #expr = expr.argumentos[0]
+        if isinstance(expr, Llamada) and expr.nombre == 'String::from' and len(expr.argumentos) == 1:
+            expr = expr.argumentos[0]
         if isinstance(expr, Literal):
             if isinstance(expr.valor, bool):
                 return 'true' if expr.valor else 'false'
+            if isinstance(expr.valor, str):
+                return expr.valor.replace('\n', '\\n').replace('\t', '\\t')
             return expr.valor
         return '—'
 
@@ -347,6 +349,18 @@ class GeneradorARM64(Visitante):
                 self.emitir(f'{INSTRUCCION_F64[op]} d0, d0, d1', f'd0 = d0 {op} d1')
             self.emitir('fmov x0, d0', 'x0 = bits del resultado')
             return 'f64'
+        if resultado == 'String':
+            if op == '+':
+                self.requiere('concat')
+                self.emitir('bl rt_concat', 'x0 = izquierdo + derecho (String nuevo)')
+            else:
+                if ti == 'i32':
+                    self.emitir('mov x2, x0')
+                    self.emitir('mov x0, x1')
+                    self.emitir('mov x1, x2', 'x0 = texto, x1 = repeticiones')
+                self.requiere('repeat')
+                self.emitir('bl rt_repeat', 'x0 = texto repetido (String nuevo)')
+            return 'String'
         self.error(nodo, f"La operación '{op}' sobre {resultado} todavía no está "
                             f"soportada por el generador.")
 

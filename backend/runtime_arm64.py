@@ -373,6 +373,79 @@ rt_arr_a_texto:
     ret
 '''
 
+def _concat(cadena):
+    return '''
+// ----------------------------------------------------------
+// rt_concat: x0 = x0 + x1 (String nuevo con malloc)
+// ----------------------------------------------------------
+rt_concat:
+    stp x29, x30, [sp, #-64]!
+    mov x29, sp
+    stp x19, x20, [sp, #16]
+    stp x21, x22, [sp, #32]
+    mov x19, x0                  // x19 = izquierdo
+    mov x20, x1                  // x20 = derecho
+    bl strlen
+    mov x21, x0                  // x21 = largo del izquierdo
+    mov x0, x20
+    bl strlen
+    add x0, x0, x21
+    add x0, x0, #1               // + byte 0
+    bl malloc
+    mov x22, x0                  // x22 = resultado
+    mov x1, x19
+    bl strcpy                    // copia el izquierdo
+    add x0, x22, x21
+    mov x1, x20
+    bl strcpy                    // copia el derecho + byte 0
+    mov x0, x22
+    ldp x21, x22, [sp, #32]
+    ldp x19, x20, [sp, #16]
+    ldp x29, x30, [sp], #64
+    ret
+'''
+
+def _repeat(cadena):
+    return '''
+// ----------------------------------------------------------
+// rt_repeat: x0 = texto, x1 = veces  ->  x0 = String nuevo
+// ----------------------------------------------------------
+rt_repeat:
+    stp x29, x30, [sp, #-80]!
+    mov x29, sp
+    stp x19, x20, [sp, #16]
+    stp x21, x22, [sp, #32]
+    str x23, [sp, #48]
+    mov x19, x0                  // x19 = texto
+    mov x20, x1                  // x20 = veces
+    cmp x20, #0
+    csel x20, xzr, x20, lt       // negativo: 0 veces
+    bl strlen
+    mov x21, x0                  // x21 = largo del texto
+    mul x0, x0, x20
+    add x0, x0, #1
+    bl malloc
+    mov x22, x0                  // x22 = inicio del resultado
+    mov x23, x0                  // x23 = dónde se escribe
+.Lrpt_bucle:
+    cbz x20, .Lrpt_fin
+    mov x0, x23
+    mov x1, x19
+    mov x2, x21
+    bl memcpy
+    add x23, x23, x21
+    sub x20, x20, #1
+    b .Lrpt_bucle
+.Lrpt_fin:
+    strb wzr, [x23]
+    mov x0, x22
+    ldr x23, [sp, #48]
+    ldp x21, x22, [sp, #32]
+    ldp x19, x20, [sp, #16]
+    ldp x29, x30, [sp], #80
+    ret
+'''
+
 _RUTINAS = {
     'upper': lambda c: _mayus_minus('rt_upper', 97, 122, 'sub', 'en MAYÚSCULAS'),
     'lower': lambda c: _mayus_minus('rt_lower', 65, 90, 'add', 'en minúsculas'),
@@ -382,6 +455,8 @@ _RUTINAS = {
     'arr_contains': _arr_contains,
     'arr_reverse': _arr_reverse,
     'arr_texto': _arr_a_texto,
+    'concat': _concat,
+    'repeat': _repeat,
 }
 
 def rutina_rt(nombre, cadena):
