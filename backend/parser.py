@@ -425,7 +425,7 @@ def p_elses(p):
 
 def p_match(p):
     '''match        : MATCH expresion LLAVEIZQ opcionesmatch  LLAVEDER'''
-    linea, columna = posicion(p, 2)
+    linea, columna = posicion(p, 1) 
     p[0]=Match(p[2],p[4],linea,columna)
 
 def p_opcionesmatch(p):
@@ -449,7 +449,7 @@ def p_opcionmatch(p):
 def p_loop(p):
     '''loop         : tag DOSPUNTOS LOOP bloque
                     | LOOP bloque'''
-    linea, columna = posicion(p, 1)
+    linea, columna = posicion(p, 3 if len(p) == 5 else 1) 
     if len(p) == 5:
         etiqueta = p[1]
         cuerpo = p[4]
