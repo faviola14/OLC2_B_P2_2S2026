@@ -260,7 +260,7 @@ def p_arreglo(p):
     p[0] = DeclaracionArreglo(nombre, tamano_expr, tipo_elemento, valores, linea, columna)
 
 def p_arreglotipo(p):
-    '''arreglotipo   : CORCHETEIZQ TIPO PUNTOYCOMA expresion CORCHETEDER'''
+    '''arreglotipo   : CORCHETEIZQ tipot PUNTOYCOMA expresion CORCHETEDER'''
     p[0]=(p[2], p[4])
 
 
@@ -273,7 +273,8 @@ def p_arregloasignacion(p):
         p[0] = [p[2]] * p[4]
 
 def p_indexado(p):
-    '''indexado         : IDENTIFICADOR CORCHETEIZQ expresion CORCHETEDER'''
+    '''indexado         : IDENTIFICADOR CORCHETEIZQ expresion CORCHETEDER
+                        | indexado CORCHETEIZQ expresion CORCHETEDER'''
     linea, columna = posicion(p, 1)
     p[0] = Indexado(p[1], p[3], linea, columna)
 
@@ -293,9 +294,10 @@ def p_asignacion(p):
     p[0] = Asignacion(p[1], p[3], linea, columna)
 
 def p_asignacionindexada(p):
-    '''asignacionindexada : IDENTIFICADOR CORCHETEIZQ expresion CORCHETEDER IGUAL expresion'''
+    '''asignacionindexada : indexado IGUAL expresion'''
     linea, columna = posicion(p, 1)
-    p[0] = AsignacionIndexada(p[1],p[3],p[6],linea,columna)
+    objetivo = p[1]
+    p[0] = AsignacionIndexada(objetivo.nombre, objetivo.indice, p[3], linea, columna)
 
 def p_expresion(p):
     '''expresion    : literal
@@ -569,11 +571,39 @@ def p_asignacioncampo(p):
 def p_error(p):
     if p:
         columna = encontrar_columna(p.lexer.lexdata, p.lexpos)
-        print(f"[Error Sintáctico] Línea {p.lineno}, Columna {columna}: no se esperaba {p.value!r}")
-        errores_actuales.agregar("Sintáctico", f"No se esperaba {p.value!r}", p.lineno, columna)
+        tokens_siguiente_instruccion = {
+            'PRINTLN',
+            'LET',
+            'IF',
+            'MATCH',
+            'LOOP',
+            'WHILE',
+            'BREAK',
+            'CONTINUE',
+            'RETURN',
+            'LLAVEIZQ',
+            'LLAVEDER',
+            'FUNCION',
+            'STRUCT'
+        }
+        if p.type in tokens_siguiente_instruccion:
+            mensaje = f"Se esperaba ';' en lugar de: {p.value!r}"
+        else:
+            mensaje = f"No se esperaba {p.value!r}"
+        print(f"[Error Sintáctico] Línea: {p.lineno}, Columna: {columna}" )
+        print(f"  {mensaje}")
+        if errores_actuales is not None:
+            errores_actuales.agregar("Sintáctico", mensaje, p.lineno, columna )
+        while True:
+            tok = p.lexer.token()
+            if not tok:
+                break
+            if tok.type == 'PUNTOYCOMA':
+                break
     else:
-        errores_actuales.agregar("Sintáctico", "La entrada terminó antes de tiempo", 0, 0)
-        print("[Error Sintáctico] La entrada terminó antes de tiempo ")
+        print("[Error Sintáctico] La entrada terminó antes de tiempo")
+        if errores_actuales is not None:
+            errores_actuales.agregar( "Sintáctico", "La entrada terminó antes de tiempo", 0, 0 )
 
 
 parser = yacc.yacc()

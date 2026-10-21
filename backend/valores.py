@@ -111,7 +111,9 @@ def texto_de_tipo(tipo):
     if tipo is None:
         return '()'
     if isinstance(tipo, tuple):
-        return f'[{tipo[0]}]'
+        tipo_base = texto_de_tipo(tipo[0])
+        tamano = tipo[1]
+        return f'[{tipo_base}; {tamano}]'
     return str(tipo)
 
 

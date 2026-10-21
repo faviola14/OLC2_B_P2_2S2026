@@ -3,7 +3,7 @@ import traceback
 from collections import namedtuple
 
 from visitante import Visitante
-from ast_nodes import Funcion, Literal, Llamada
+from ast_nodes import ArregloLiteral, Funcion, Literal, Llamada
 from runtime_arm64 import rutina_rt, bss_rt
 from valores import ( Char, TIPOS_SUMA, TIPOS_RESTA, TIPOS_MULTIPLICACION, TIPOS_DIVISION, TIPOS_MOD, 
                         TIPOS_RELACIONAL, )
@@ -97,6 +97,16 @@ def es_coleccion(tipo):
 def tipo_elemento(tipo):
     return tipo[2:-1] if es_slice(tipo) else tipo[1:-1]
 
+def rango(tipo):
+    if es_slice(tipo):
+        return 1
+    n = 0
+    while n < len(tipo) and tipo[n] == '[':
+        n += 1
+    return n
+
+def tipo_base(tipo):
+    return tipo.lstrip('&').strip('[]')
 
 def bits_de_f64(valor):
     return struct.unpack('<Q', struct.pack('<d', valor))[0]
@@ -413,37 +423,61 @@ class GeneradorARM64(Visitante):
         self.cargar_constante('x0', bytes_, f'{bytes_} bytes')
         self.emitir('bl alloc', 'x0 = dirección del bloque en el heap')
 
-    def verificar_indice_constante(self, nodo, info):
-        indice = nodo.indice
-        if (isinstance(indice, Literal) and isinstance(indice.valor, int)
-                and not isinstance(indice.valor, bool) and info.longitud is not None
-                and not (0 <= indice.valor < info.longitud)):
-            self.error(nodo, "Índice fuera de los límites del arreglo.")
+    def verificar_indices_constantes(self, nodo, info, indices):
+        dims = info.longitud
+        if not dims:
+            return
+        for m, indice in enumerate(indices):
+            if (m < len(dims) and isinstance(indice, Literal)
+                    and isinstance(indice.valor, int) and not isinstance(indice.valor, bool)
+                    and not (0 <= indice.valor < dims[m])):
+                self.error(nodo, "Índice fuera de los límites del arreglo.")
+
+    def emitir_desplazamiento(self, nodo, info, indices):
+        r = rango(info.tipo)
+        if len(indices) != r:
+            self.error(nodo, f"'{nodo.nombre}' tiene {r} dimensión(es); se usaron "
+                                f"{len(indices)} índice(s). Usar menos índices que "
+                                f"dimensiones todavía no está soportado.")
+        for m, indice in enumerate(indices):
+            ti = self.visitar(indice)
+            if ti != 'i32':
+                self.error(nodo, f"El índice debe ser i32, no {ti}.")
+            self.cargar_local('x1', info.offset, f'x1 = {nodo.nombre} (puntero)')
+            self.emitir(f'ldr x2, [x1, #{8 * m}]', f'x2 = tamaño de la dimensión {m}')
+            self.emitir('cmp x0, x2')
+            self.emitir('b.hs .Lfuera_rango', 'índice >= tamaño (o negativo): error')
+            if m > 0:
+                self.emitir('ldr x3, [sp], #16', 'x3 = desplazamiento acumulado')
+                self.emitir('madd x0, x3, x2, x0', 'acumulado * tamaño + índice  (row-major)')
+            if m < r - 1:
+                self.emitir(EMPUJAR, 'guardar el desplazamiento acumulado')
+
+    def emitir_base_datos(self, info, reg='x1'):
+        self.cargar_local(reg, info.offset)
+        if es_slice(info.tipo):
+            self.emitir(f'ldr {reg}, [{reg}, #8]', 'primer elemento del slice')
+        else:
+            self.emitir(f'add {reg}, {reg}, #{8 * rango(info.tipo)}', 'saltar el encabezado de tamaños')
 
     def visitar_Indexado(self, nodo):
         info = self.simbolo(nodo, nodo.nombre)
         if not es_coleccion(info.tipo):
             self.error(nodo, f"'{nodo.nombre}' no es un arreglo, no se puede indexar.")
-        self.verificar_indice_constante(nodo, info)
-        ti = self.visitar(nodo.indice)
-        if ti != 'i32':
-            self.error(nodo, f"El índice debe ser i32, no {ti}.")
+        indices = getattr(nodo, 'indices', None) or [nodo.indice]
+        self.verificar_indices_constantes(nodo, info, indices)
         self.usa_fuera_rango = True
-        self.cargar_local('x1', info.offset, f'x1 = {nodo.nombre} (puntero)')
-        self.emitir('ldr x2, [x1]', 'x2 = longitud')
-        self.emitir('cmp x0, x2')
-        self.emitir('b.hs .Lfuera_rango', 'índice >= longitud (o negativo): error')
-        if es_slice(info.tipo):
-            self.emitir('ldr x1, [x1, #8]', 'x1 = dirección del primer elemento del slice')
-        else:
-            self.emitir('add x1, x1, #8', 'saltar la celda de longitud')
-        self.emitir('ldr x0, [x1, x0, lsl #3]', f'x0 = {nodo.nombre}[i]')
-        return tipo_elemento(info.tipo)
+        self.emitir_desplazamiento(nodo, info, indices)
+        self.emitir_base_datos(info, 'x1')
+        self.emitir('ldr x0, [x1, x0, lsl #3]', f'x0 = {nodo.nombre}[...]')
+        return tipo_base(info.tipo)
 
     def visitar_Slice(self, nodo):
         info = self.simbolo(nodo, nodo.nombre)
         if not es_coleccion(info.tipo):
             self.error(nodo, f"'{nodo.nombre}' no es un arreglo, no se puede tomar un slice.")
+        if rango(info.tipo) > 1:
+            self.error(nodo, "Los slices de arreglos multidimensionales todavía no están soportados.")
         ti = self.visitar(nodo.inicio)
         if ti != 'i32':
             self.error(nodo, f"El inicio de un slice debe ser i32, no {ti}.")
@@ -499,8 +533,8 @@ class GeneradorARM64(Visitante):
             return 'String'
 
         if n == 'reverse' and not args:
-            if not t.startswith('['):
-                self.error(nodo, f"El método 'reverse' solo es válido para arreglos, no {t}.")
+            if not t.startswith('[') or rango(t) > 1:
+                self.error(nodo, f"El método 'reverse' solo es válido para arreglos de una dimensión, no {t}.")
             self.requiere('arr_reverse')
             self.emitir('bl rt_arr_reverse', 'invierte el arreglo en el lugar')
             return '()'
@@ -667,24 +701,47 @@ class GeneradorARM64(Visitante):
         offset = self.reservar_celda()
         marca = len(self.lineas)
         try:
-            n, tipo_elem = self.generar_arreglo(nodo, offset)
+            dims, tipo_texto = self.generar_arreglo(nodo, offset)
         except ErrorGeneracion:
             del self.lineas[marca:]
             self.declarar_fallida(nodo, offset)
             raise
-        self.declarar(nodo.nombre, offset, f'[{tipo_elem}]', mutable=True, longitud=n)
-        self.registrar_simbolo(nodo.nombre, 'Arreglo', f'[{tipo_elem}; {n}]', nodo)
+        self.declarar(nodo.nombre, offset, tipo_texto, mutable=True, longitud=tuple(dims))
+        texto = tipo_base(tipo_texto)
+        for d in reversed(dims):
+            texto = f'[{texto}; {d}]'
+        self.registrar_simbolo(nodo.nombre, 'Arreglo', texto, nodo)
+
+    def emitir_guardar_celda(self, reg, base, desplazamiento, comentario=None):
+        if desplazamiento <= 32760:
+            self.emitir(f'str {reg}, [{base}, #{desplazamiento}]', comentario)
+        else:
+            self.cargar_constante('x2', desplazamiento)
+            self.emitir(f'str {reg}, [{base}, x2]', comentario)
+
+    def forma_literal(self, nodo, elementos):
+        dims = [len(elementos)]
+        hijos = [e for e in elementos if isinstance(e, ArregloLiteral)]
+        if hijos:
+            if len(hijos) != len(elementos):
+                self.error(nodo, "No se pueden mezclar elementos sueltos y filas en un arreglo.")
+            formas = [self.forma_literal(nodo, h.elementos or []) for h in hijos]
+            if any(f != formas[0] for f in formas):
+                self.error(nodo, "Las filas del arreglo no tienen el mismo tamaño.")
+            dims += formas[0]
+        return dims
+
+    def hojas(self, elementos):
+        for e in elementos:
+            if isinstance(e, ArregloLiteral):
+                yield from self.hojas(e.elementos or [])
+            else:
+                yield e
 
     def generar_arreglo(self, nodo, offset):
         elementos = nodo.valores_iniciales
         if elementos is not None and not isinstance(elementos, (list, tuple)):
             elementos = [elementos]
-
-        if elementos:
-            n = len(elementos)
-            repetido = n > 1 and all(e is elementos[0] for e in elementos)  
-        else:
-            n, repetido = None, False
 
         tam_decl = None                  
         if nodo.tamano is not None:
@@ -692,6 +749,15 @@ class GeneradorARM64(Visitante):
             if not isinstance(valor, int) or isinstance(valor, bool):
                 self.error(nodo, "El tamaño de un arreglo debe ser una constante entera.")
             tam_decl = valor
+
+        if elementos and any(isinstance(e, ArregloLiteral) for e in elementos):
+            return self.generar_arreglo_nd(nodo, offset, elementos, tam_decl)
+
+        if elementos:
+            n = len(elementos)
+            repetido = n > 1 and all(e is elementos[0] for e in elementos)
+        else:
+            n, repetido = None, False
         if n is None:
             n = tam_decl or 0
         elif tam_decl is not None and tam_decl != n:
@@ -725,10 +791,45 @@ class GeneradorARM64(Visitante):
                     self.emitir(f'b.ne {etiqueta}')
                 else:
                     self.cargar_local('x1', offset)
-                    self.emitir(f'str x0, [x1, #{8 + 8 * i}]', f'{nodo.nombre}[{i}] = x0')
+                    self.emitir_guardar_celda('x0', 'x1', 8 + 8 * i, f'{nodo.nombre}[{i}] = x0')
         if tipo_elem not in TIPOS_SOPORTADOS:
             self.error(nodo, f"Arreglos de '{tipo_elem}' todavía no están soportados.")
-        return n, tipo_elem
+        return [n], f'[{tipo_elem}]'
+
+    def generar_arreglo_nd(self, nodo, offset, elementos, tam_decl):
+        dims = self.forma_literal(nodo, elementos)
+        hojas = list(self.hojas(elementos))
+        r = len(dims)
+        if tam_decl is not None and tam_decl != dims[0]:
+            self.error(nodo, f"El arreglo se declaró con {tam_decl} elementos "
+                                f"pero se inicializó con {dims[0]}.")
+        base = None
+        if nodo.tipo_elemento is not None:           
+            declaradas = nodo.tipo_elemento.count('[') + 1
+            if declaradas != r:
+                self.error(nodo, f"El arreglo se declaró con {declaradas} dimensiones "
+                                    f"pero se inicializó con {r}.")
+            base = tipo_base(nodo.tipo_elemento)
+
+        self.emitir_alloc((r + len(hojas)) * 8)
+        self.guardar_local('x0', offset, f'{nodo.nombre} = x0  (puntero al heap)')
+        for k, d in enumerate(dims):
+            self.cargar_constante('x1', d, f'tamaño de la dimensión {k}')
+            self.emitir_guardar_celda('x1', 'x0', 8 * k, f'celda {k} = tamaño de la dimensión {k}')
+
+        for i, hoja in enumerate(hojas):
+            t = self.visitar(hoja)
+            if base is None:
+                base = t
+            elif t != base:
+                self.error(hoja, f"Todos los elementos del arreglo deben ser {base}, no {t}.")
+            if t not in TIPOS_SOPORTADOS:
+                self.error(hoja, f"Arreglos de {t} todavía no están soportados.")
+            self.cargar_local('x1', offset)
+            self.emitir_guardar_celda('x0', 'x1', 8 * (r + i), f'dato {i} (row-major)')
+        if base is None:
+            self.error(nodo, "No se puede inferir el tipo de un arreglo vacío.")
+        return dims, '[' * r + base + ']' * r
 
     def visitar_Asignacion(self, nodo):
         info = self.simbolo(nodo, nodo.nombre)
@@ -764,30 +865,22 @@ class GeneradorARM64(Visitante):
         info = self.simbolo(nodo, nodo.nombre)
         if not es_coleccion(info.tipo):
             self.error(nodo, f"'{nodo.nombre}' no es un arreglo, no se puede indexar.")
-        self.verificar_indice_constante(nodo, info)
+        indices = getattr(nodo, 'indices', None) or [nodo.indice]
+        self.verificar_indices_constantes(nodo, info, indices)
         self.lineas.append('')
         self.comentario(f"{nodo.nombre}[...] = ...  — línea {nodo.linea}")
 
         t = self.visitar(nodo.expresion)
-        if t != tipo_elemento(info.tipo):
+        if t != tipo_base(info.tipo):
             self.error(nodo, f"No es posible asignar un valor de tipo {t} "
-                                f"a un elemento de tipo {tipo_elemento(info.tipo)}.")
-        self.emitir(EMPUJAR, 'guardar el valor mientras se calcula el índice')
-        ti = self.visitar(nodo.indice)
-        if ti != 'i32':
-            self.error(nodo, f"El índice debe ser i32, no {ti}.")
+                                f"a un elemento de tipo {tipo_base(info.tipo)}.")
         self.usa_fuera_rango = True
-        self.emitir('mov x1, x0', 'x1 = índice')
+        self.emitir(EMPUJAR, 'guardar el valor mientras se calcula el desplazamiento')
+        self.emitir_desplazamiento(nodo, info, indices)
+        self.emitir('mov x3, x0', 'x3 = desplazamiento')
         self.emitir(SACAR, 'x0 = valor nuevo')
-        self.cargar_local('x2', info.offset, f'x2 = {nodo.nombre} (puntero)')
-        self.emitir('ldr x3, [x2]', 'x3 = longitud')
-        self.emitir('cmp x1, x3')
-        self.emitir('b.hs .Lfuera_rango', 'índice fuera de rango: error')
-        if es_slice(info.tipo):
-            self.emitir('ldr x2, [x2, #8]', 'primer elemento del slice (escribe en el original)')
-        else:
-            self.emitir('add x2, x2, #8')
-        self.emitir('str x0, [x2, x1, lsl #3]', f'{nodo.nombre}[i] = x0')
+        self.emitir_base_datos(info, 'x2')
+        self.emitir('str x0, [x2, x3, lsl #3]', f'{nodo.nombre}[...] = x0')
 
     def nuevo_buffer_f64(self):
         etiqueta = f'buf_f64_{len(self.buffers_f64)}'
@@ -822,13 +915,23 @@ class GeneradorARM64(Visitante):
                 self.emitir('bl f64_a_texto', 'x0 = texto del double (buffer propio)')
                 t = 'String'
             elif es_coleccion(t):
-                tipo_elem = {'i32': 0, 'String': 1, 'bool': 2, 'char': 3}.get(tipo_elemento(t))
-                if tipo_elem is None:
-                    self.error(arg, f"No se puede imprimir un arreglo de {tipo_elemento(t)} todavía.")
-                self.requiere('arr_texto')
-                codigo = tipo_elem + (16 if es_slice(t) else 0)
-                self.emitir(f'mov x1, #{codigo}', 'tipo de elemento (+16 si es un slice)')
-                self.emitir('bl rt_arr_a_texto', 'x0 = texto del arreglo')
+                if rango(t) > 1:
+                    tipo_elem = {'i32': 0, 'bool': 2, 'char': 3}.get(tipo_base(t))
+                    if tipo_elem is None:
+                        self.error(arg, f"No se puede imprimir un arreglo multidimensional "
+                                        f"de {tipo_base(t)} todavía.")
+                    self.requiere('arr_nd_texto')
+                    self.emitir(f'mov x1, #{rango(t)}', 'rango: cantidad de dimensiones')
+                    self.emitir(f'mov x2, #{tipo_elem}', 'tipo de elemento para imprimir')
+                    self.emitir('bl rt_arr_nd_a_texto', 'x0 = texto del arreglo')
+                else:
+                    tipo_elem = {'i32': 0, 'String': 1, 'bool': 2, 'char': 3}.get(tipo_base(t))
+                    if tipo_elem is None:
+                        self.error(arg, f"No se puede imprimir un arreglo de {tipo_base(t)} todavía.")
+                    self.requiere('arr_texto')
+                    codigo = tipo_elem + (16 if es_slice(t) else 0)
+                    self.emitir(f'mov x1, #{codigo}', 'tipo de elemento (+16 si es un slice)')
+                    self.emitir('bl rt_arr_a_texto', 'x0 = texto del arreglo')
                 t = 'String'
             elif t not in ('i32', 'char', 'String'):
                 self.error(arg, f"No se puede imprimir un valor de tipo {t} todavía.")
