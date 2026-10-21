@@ -319,7 +319,7 @@ class Interprete(Visitante):
         arreglo = self.arreglo_de(nodo, nodo.nombre, 'indexar')
         if arreglo is None:
             return None
-        indice = self.visitar(nodo.indice)
+        indice = self.visitar(nodo.indices[0])
         if indice is None:
             return None
         if not (0 <= indice < len(arreglo)):
@@ -509,7 +509,7 @@ class Interprete(Visitante):
         arreglo = self.arreglo_de(nodo, nodo.nombre, 'indexar')
         if arreglo is None:
             return
-        indice = self.visitar(nodo.indice)
+        indice = self.visitar(nodo.indices)
         valor = self.visitar(nodo.expresion)
         if indice is None or valor is None:
             return

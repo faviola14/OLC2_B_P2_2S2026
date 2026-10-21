@@ -261,7 +261,10 @@ def p_arreglo(p):
 
 def p_arreglotipo(p):
     '''arreglotipo   : CORCHETEIZQ tipot PUNTOYCOMA expresion CORCHETEDER'''
-    p[0]=(p[2], p[4])
+    interno = p[2]
+    if isinstance(interno, tuple):
+        interno = f'[{interno[0]}]'
+    p[0] = (interno, p[4])
 
 
 def p_arregloasignacion(p):
@@ -295,9 +298,8 @@ def p_asignacion(p):
 
 def p_asignacionindexada(p):
     '''asignacionindexada : indexado IGUAL expresion'''
-    linea, columna = posicion(p, 1)
     objetivo = p[1]
-    p[0] = AsignacionIndexada(objetivo.nombre, objetivo.indice, p[3], linea, columna)
+    p[0] = AsignacionIndexada(objetivo.nombre, objetivo.indices, p[3], objetivo.linea, objetivo.columna)
 
 def p_expresion(p):
     '''expresion    : literal

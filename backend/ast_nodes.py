@@ -84,7 +84,11 @@ class Indexado(Expresion):
     def __init__(self, nombre, indice, linea, columna):
         super().__init__(linea, columna)
         self.nombre = nombre
-        self.indice = indice
+        if isinstance(nombre, Indexado):
+            self.indices = nombre.indices + [indice]
+            self.nombre = nombre.nombre
+        else:
+            self.indices = [indice]
 
 class Slice(Expresion):
     def __init__(self, nombre, inicio, fin, linea, columna):
@@ -156,10 +160,10 @@ class AsignacionCompuesta(Instruccion):
         self.expresion = expresion
 
 class AsignacionIndexada(Instruccion):
-    def __init__(self, nombre, indice, expresion, linea, columna):
+    def __init__(self, nombre, indices, expresion, linea, columna):
         super().__init__(linea, columna)
         self.nombre = nombre
-        self.indice = indice
+        self.indices = indices if isinstance(indices, list) else [indices]
         self.expresion = expresion
 
 class AsignacionCampo(Instruccion):
