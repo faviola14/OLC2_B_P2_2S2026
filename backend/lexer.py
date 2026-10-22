@@ -144,7 +144,7 @@ def t_comentario_sin_cierre(t):
     columna = encontrar_columna(t.lexer.lexdata, t.lexpos)
     if errores_actuales is not None:
         errores_actuales.agregar("Léxico", "Comentario de bloque sin cerrar", t.lexer.lineno, columna)
-    #t.lexer.lexpos = len(t.lexer.lexdata)
+    t.lexer.lexpos = len(t.lexer.lexdata)
 
 def t_comentario_linea(t):
     r'//[^\n]*'

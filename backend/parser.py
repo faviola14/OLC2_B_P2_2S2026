@@ -1,4 +1,5 @@
 import ply.yacc as yacc
+import ply.lex as lex
 
 from lexer import tokens, encontrar_columna
 errores_actuales = None
@@ -28,6 +29,43 @@ precedence = (
     ('left', 'PUNTO'),
     ('left', 'CORCHETEIZQ'),
 )
+_lexer_actual = None
+_estado = {'pos': -1, 'eof': 0}
+INICIO_INSTRUCCION = {'PRINTLN', 'LET', 'IF', 'MATCH', 'LOOP', 'WHILE', 'BREAK', 'CONTINUE', 'RETURN', 
+                        'LLAVEDER'}
+
+class LexerConPushback:
+    def __init__(self, lexer):
+        self.lexer = lexer
+        self.cola = []
+        self.fin_ultimo = 0     
+        self.fin_previo = 0     
+    def input(self, datos):
+        self.lexer.input(datos)
+    def token(self):
+        if self.cola:
+            return self.cola.pop(0)
+        tok = self.lexer.token()
+        if tok is not None:
+            self.fin_previo = self.fin_ultimo
+            self.fin_ultimo = self.lexer.lexpos
+        return tok
+    def __getattr__(self, nombre):
+        return getattr(self.lexer, nombre)
+
+def _linea_col(datos, pos):
+    return datos.count('\n', 0, pos) + 1, pos - datos.rfind('\n', 0, pos)
+
+def _token_falso(tipo, valor, linea, pos):
+    t = lex.LexToken()
+    t.type, t.value, t.lineno, t.lexpos = tipo, valor, linea, pos
+    t.lexer = _lexer_actual.lexer
+    return t
+
+def _reportar(mensaje, linea, columna):
+    print(f"[Error Sintáctico] Línea: {linea}, Columna: {columna}\n  {mensaje}")
+    if errores_actuales is not None:
+        errores_actuales.agregar("Sintáctico", mensaje, linea, columna)
 
 start = 'programa'
 
@@ -275,6 +313,15 @@ def p_arregloasignacion(p):
         p[0] = p[2]
     else:
         p[0] = [p[2]] * p[4]
+
+def p_arreglo_llamada(p):
+    '''arreglo  : LET IDENTIFICADOR DOSPUNTOS arreglotipo IGUAL llamadafuncion
+                | LET MUT IDENTIFICADOR DOSPUNTOS arreglotipo IGUAL llamadafuncion'''
+    linea, columna = posicion(p, 1)
+    if p[2] == 'mut':
+        p[0] = DeclaracionInferida(p[3], p[7], False, linea, columna)
+    else:
+        p[0] = DeclaracionInferida(p[2], p[6], True, linea, columna)
 
 def p_indexado(p):
     '''indexado         : IDENTIFICADOR CORCHETEIZQ expresion CORCHETEDER
@@ -575,6 +622,24 @@ def p_asignacioncampo(p):
     p[0] = AsignacionCampo(nombre_objeto, p[3], p[5], linea, columna)
 
 def p_error(p):
+    lx = _lexer_actual
+    datos = lx.lexer.lexdata
+    if p is None:                                   
+        if _estado['eof'] < 5:
+            _estado['eof'] += 1
+            linea, col = _linea_col(datos, lx.fin_ultimo)
+            _reportar("Se esperaba '}'.", linea, col)
+            parser.errok()
+            return _token_falso('LLAVEDER', '}', linea, lx.fin_ultimo)
+        _reportar("La entrada terminó antes de tiempo", 0, 0)
+        return
+    if p.type in INICIO_INSTRUCCION and _estado['pos'] != p.lexpos:
+        _estado['pos'] = p.lexpos                   
+        linea, col = _linea_col(datos, lx.fin_previo)
+        _reportar("Se esperaba ';'.", linea, col)
+        lx.cola.insert(0, p)                        
+        parser.errok()
+        return _token_falso('PUNTOYCOMA', ';', linea, lx.fin_previo)
     if p:
         columna = encontrar_columna(p.lexer.lexdata, p.lexpos)
         tokens_siguiente_instruccion = {
@@ -623,10 +688,13 @@ def limpiarerrores():
     errores_actuales = None
 
 def parsear(texto, errores):
+    global _lexer_actual
     configurarerrores(errores)
     from lexer import lexer
     lexer.lineno = 1
-    resultado = parser.parse(texto, lexer=lexer)
+    _estado['pos'], _estado['eof'] = -1, 0
+    _lexer_actual = LexerConPushback(lexer)
+    resultado = parser.parse(texto, lexer=_lexer_actual)
     limpiarerrores()
     return resultado
 

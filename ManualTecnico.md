@@ -98,6 +98,8 @@
             | LET MUT IDENTIFICADOR DOSPUNTOS <arreglotipo> IGUAL <arregloasignacion>
             | LET MUT IDENTIFICADOR IGUAL <arregloasignacion>
             | LET IDENTIFICADOR IGUAL <arregloasignacion>
+            | LET IDENTIFICADOR DOSPUNTOS <arreglotipo> IGUAL <llamadafuncion>
+            | LET MUT IDENTIFICADOR DOSPUNTOS <arreglotipo> IGUAL <llamadafuncion>
 
 <arreglotipo> ::= CORCHETEIZQ <tipot> PUNTOYCOMA <expresion> CORCHETEDER
 
