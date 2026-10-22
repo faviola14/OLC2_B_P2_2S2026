@@ -45,12 +45,13 @@ def p_programa(p):
 
 
 def p_elementos(p):
-    '''elementos    : elemento elementos
+    '''elementos    : elementos elemento
                     | empty'''
-    if len(p) == 3:
-        p[0] = [p[1]] + p[2]
-    else:
-        p[0] = []
+    p[0] = [] if len(p) == 2 else p[1] + [p[2]]
+
+def p_elemento_error(p):
+    '''elemento     : error LLAVEDER'''
+    p[0] = None
 
 def p_elemento(p):
     '''elemento     : funcion
@@ -278,7 +279,10 @@ def p_arregloasignacion(p):
 def p_indexado(p):
     '''indexado         : IDENTIFICADOR CORCHETEIZQ expresion CORCHETEDER
                         | indexado CORCHETEIZQ expresion CORCHETEDER'''
-    linea, columna = posicion(p, 1)
+    if isinstance(p[1], Indexado):
+        linea, columna = p[1].linea, p[1].columna
+    else:
+        linea, columna = posicion(p, 1)
     p[0] = Indexado(p[1], p[3], linea, columna)
 
 def p_slicecompleto(p):

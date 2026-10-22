@@ -3,7 +3,8 @@
 ```bnf
 <programa> ::= <elementos>
 
-<elementos> ::= <elemento> <elementos>
+<elementos> ::= <elementos> <elemento>
+              | <error> LLAVEDER
               | <empty>
 
 <elemento> ::= <funcion>
