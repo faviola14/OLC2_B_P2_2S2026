@@ -392,8 +392,15 @@ class GeneradorARM64(Visitante):
         if TIPOS_RELACIONAL.get((ti, td)) is None:
             self.error(nodo, f"No es posible comparar los tipos {ti} y {td} "
                                 f"con '{nodo.operador}'.")
-        if 'String' in (ti, td):
-            self.error(nodo, "Comparar String todavía no está soportado.")
+        if ti == 'String' and td == 'String':
+            self.emitir('mov x1, x0', 'x1 = operando derecho')
+            self.emitir(SACAR, 'x0 = operando izquierdo')
+            self.emitir('bl strcmp', 'w0 < 0, 0 o > 0')
+            self.emitir('sxtw x0, w0')
+            self.emitir('cmp x0, #0')
+            self.emitir(f'cset x0, {COMPARADORES[nodo.operador]}',
+                        f'x0 = 1 si izq {nodo.operador} der, si no 0')
+            return 'bool'
 
         self.emitir('mov x1, x0', 'x1 = operando derecho')
         self.emitir(SACAR, 'x0 = operando izquierdo')
@@ -917,7 +924,12 @@ class GeneradorARM64(Visitante):
 
         tipos = []
         for arg in nodo.argumentos:
-            t = self.visitar(arg)
+            info = self.buscar(arg.nombre) if isinstance(arg, Variable) else None
+            if info is not None and info.tipo == 'None':
+                self.cargar_direccion('x0', self.cadena('None'))
+                t = 'String'
+            else:
+                t = self.visitar(arg)
             if t == 'bool':
                 self.cargar_direccion('x1', self.cadena('true'))
                 self.cargar_direccion('x2', self.cadena('false'))
