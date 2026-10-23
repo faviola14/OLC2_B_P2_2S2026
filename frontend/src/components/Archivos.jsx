@@ -40,6 +40,7 @@ function Archivos({ archivos, seleccionarArchivo, eliminarArchivo, crearArchivo,
         onChange={subirArchivo}
       />
 
+      <div className="lista-archivos">
       <ul> 
         {archivos.map((archivo, index) => ( 
           <li key={index} className={`archivo-item ${archivoActivo?.nombre === archivo.nombre ? "activo" : ""}`}>
@@ -60,6 +61,7 @@ function Archivos({ archivos, seleccionarArchivo, eliminarArchivo, crearArchivo,
           
         ))}
       </ul>
+      </div>
     </div>
   );
 }

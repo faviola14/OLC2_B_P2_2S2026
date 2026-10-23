@@ -56,7 +56,16 @@ body,
     padding: 12px;
     border-right: 1px solid var(--color-borde);
     font-size: 14px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.lista-archivos {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
 }
 
 .archivos ul {
