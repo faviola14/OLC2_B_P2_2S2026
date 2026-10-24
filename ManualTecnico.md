@@ -273,28 +273,6 @@ def __init__(self, elementos, linea, columna):
         self.elementos = elementos 
 ```
 
-### evaluar()
-En este método se hacen las validaciones, declaraciones, asignaciones y todo el funcionamiento de las clases del tipo Expresion.
-```
-def evaluar(self, entorno, errores, tabla, consola):
-        valores = []
-        for elemento in self.elementos:
-            valor = elemento.evaluar(entorno, errores, tabla, consola)
-            if valor is None:
-                return None
-            valores.append(valor)
-        return valores
-```
-
-### ejecutar()
-En este método se hacen las validaciones, declaraciones, asignaciones y todo el funcionamiento de las clases del tipo Instruccion.
-```
-    def evaluar(self, entorno, errores, tabla, consola):
-        valor = self.expresion.evaluar(entorno, errores, tabla, consola)
-        if valor is None:
-            return None
-        return -valor
-```
 
 ### formatear()
 En este método se le da formato a todo lo que se imprimira en pantalla y el usuario podrá visualizar.
@@ -408,6 +386,7 @@ const ejecutar = async () => {
         })
       });
       const data = await res.json();
+      setTiempo(data.tiempo || 0);
       if (data.ok) {
         let salida = data.consola;
         if (data.errores.length > 0) {
@@ -416,18 +395,22 @@ const ejecutar = async () => {
             salida += `[${err.tipo}] ${err.descripcion}\n`;
           });
         }
-        setOutput(salida);
+        setOutputARM(data.codigoARM || ""); 
+        setOutput(salida || "");
         setReporteHTML(data.htmlErrores);
       } else {
         let salida = data.consola + "\n\nErrores:\n";
         data.errores.forEach(err => {
-          salida += `[${err.tipo}] ${err.descripcion}\n`;
+          salida += `[Error ${err.tipo}] Línea: ${err.linea}, Columna: ${err.columna} \n  ${err.descripcion} \n`;
         });
         setOutput(salida);
+        setOutputARM(data.codigoARM);
         setReporteHTML(data.htmlErrores);
       }
     } catch (error) {
       setOutput("Error de conexión con el servidor");
+      setOutputARM("");
+      setTiempo(0);
     }
   };
 ```
@@ -438,64 +421,180 @@ Este es el código con el que se reciba la información del frontend al backend 
 @app.route("/analizar", methods=["POST"]) 
 def analizar(): 
         try: 
-            datos = request.get_json() 
+            datos = request.get_json(silent=True)
             if not datos or "codigo" not in datos: 
-                return jsonify({ "ok": False, "consola": "", "errores": [ { "tipo": "Entrada", "descripcion": "No se recibió código." } ], "htmlErrores": "" }), 400 
+                return jsonify({"ok": False, "consola": "", "codigoARM": "", "errores": [{"tipo": "Entrada", "descripcion": "No se recibió código.", "linea": 0, "columna": 0}], "htmlErrores": ""}), 400
             codigo = datos["codigo"]
-            print("=== ANÁLISIS ===")
-            entorno = Entorno() 
-            errores = ListaErrores() 
-            tabla = TablaSimbolos()
-            consola = Consola()
-            arbol = parsear(codigo,errores) 
-            if arbol is None: 
-                print("No se pudo construir el AST. Se detiene aquí.")
-                return jsonify({ "ok": False, "consola": "", "errores": [], "htmlErrores": "" })
-            print("AST construido.")
-            
-            print("\n=== SALIDA DEL PROGRAMA ===")
-            arbol.ejecutar( entorno, errores, tabla, consola )
-            reporte(codigo,errores)
-            lista_errores = [] 
 
-            if hasattr(errores, "errores"): 
-                for error in errores.errores: 
-                    lista_errores.append({ "tipo": error["tipo"], "descripcion": error["descripcion"], "linea": error["linea"], "columna": error["columna"] })
-            print("\n=== ERRORES SEMÁNTICOS ===")
+            titulo("CÓDIGO RECIBIDO")
+            print(codigo)
+
+            errores = ListaErrores()
+            tabla = TablaSimbolos()
+
+            titulo("ANÁLISIS")
+            reporte(codigo, errores) 
+            arbol = parsear(codigo, errores)
+            errores_previos = lista_de(errores)
+
+            if arbol is None:
+                print("No se pudo construir el AST. Se detiene aquí.")
+                titulo("ERRORES")
+                errores.imprimir()
+                errores.generar_reporte_html()
+                return jsonify({"ok": False, "consola": "", "codigoARM": "", "errores": lista_de(errores), "htmlErrores": ""})
+            print("AST construido.")
+
+            asm, salida_qemu, tiempo, resultado = "", "", 0.0, None
+            gen = GeneradorARM64(errores, tabla)
+            asm = gen.generar(arbol) or ""
+            if asm:
+                ruta_asm = os.path.join(REPORTES_DIR, "salida.s")
+                with open(ruta_asm, "w", encoding="utf-8") as f:
+                    f.write(asm)
+                inicio = time.time()
+                resultado = compilar_texto_asm(asm)
+                tiempo = round(time.time() - inicio, 4)
+                salida_qemu = resultado["salida"]
+
+            titulo("CÓDIGO ARM64 GENERADO")
+            if asm:
+                print(asm)
+                print(f"Escrito en: {os.path.join(REPORTES_DIR, 'salida.s')}")
+            else:
+                print("(no se generó código: falta la función 'main')")
+
+            titulo("ENSAMBLADO, ENLACE Y EJECUCIÓN (QEMU)")
+            if resultado is not None:
+                print(f"etapa: {resultado['etapa']} | código de retorno: "
+                        f"{resultado['codigo']} | tiempo: {tiempo} s")
+            else:
+                print("(no se ejecutó)")
+
+            titulo("SALIDA DEL PROGRAMA")
+            print(salida_qemu, end="" if salida_qemu.endswith("\n") or not salida_qemu else "\n")
+
+            titulo("ERRORES SEMÁNTICOS")
             errores.imprimir()
 
-            print("\n=== TABLA DE SÍMBOLOS ===")
+            titulo("TABLA DE SÍMBOLOS")
             tabla.imprimir()
 
+            errores.generar_reporte_html()
+            tabla.generar_reporte_html()
+            titulo("REPORTE HTML")
+            print(f"Escritos en: {REPORTES_DIR}")
+            for nombre in sorted(os.listdir(REPORTES_DIR)):
+                if nombre.endswith(".html"):
+                    print(f"  - {nombre}")
+
             texto_dot = generar_dot(arbol)
-            
-            salida_dot = "reportes/ast.dot"
-            with open(salida_dot, 'w', encoding='utf-8') as archivo:
-                archivo.write(texto_dot)
-            
-            print("\n=== AST ===")
-            print(f"Texto DOT escrito en: {os.path.abspath(salida_dot)}")
-            
-            salida_png = renderizar_png(texto_dot, "reportes/ast.png")
+            salida_dot = os.path.join(REPORTES_DIR, "ast.dot")
+            with open(salida_dot, "w", encoding="utf-8") as f:
+                f.write(texto_dot)
+
+            titulo("AST")
+            print(f"Texto DOT escrito en: {salida_dot}")
+            salida_png = renderizar_png(texto_dot, os.path.join(REPORTES_DIR, "ast.png"))
             if salida_png:
                 print(f"PNG renderizado en:  {os.path.abspath(salida_png)}")
             else:
-                print("No se encontró el programa 'dot' del sistema ")
-                print("Mientras tanto, peguen el contenido de ast.dot en ")
-            
-            errores.generar_reporte_html()
-            tabla.generar_reporte_html()
+                print("No se encontró el programa 'dot' del sistema " 
+                        "(instálenlo con: sudo apt install graphviz).")
+                print("Mientras tanto, peguen el contenido de ast.dot en "
+                        "https://dreampuf.github.io/GraphvizOnline/")
 
-            return jsonify({ "ok": True, "consola": consola.obtener(), "errores": lista_errores, "htmlErrores": "" }) 
-        except Exception as e: 
-            print(f"\n[El intérprete se detuvo] {type(e).__name__}: {e}")
-            print("ERROR DEL BACKEND:") 
-            print(e) 
-            return jsonify({ "ok": False, "consola": "", "errores": [ { "tipo": "Interno", "descripcion": str(e) } ], "htmlErrores": "" }), 500
+            if COMPARAR_CON_INTERPRETE:
+                titulo("SALIDA DEL INTÉRPRETE (referencia)")
+                try:
+                    consola_ref = Consola()
+                    Interprete(Entorno(), ListaErrores(), TablaSimbolos(), consola_ref).visitar(arbol)
+                    print(str(consola_ref.obtener()))
+                except Exception as e:
+                    print(f"[El intérprete se detuvo] {type(e).__name__}: {e}")
+
+            lista_errores = lista_de(errores)
+            return jsonify({ "ok": not lista_errores, "consola": salida_qemu, "errores": lista_errores, "htmlErrores": "", "codigoARM": asm, "tiempo": tiempo,
+            })
+        except Exception as e:
+            traceback.print_exc()
+            return jsonify({"ok": False, "consola": "", "codigoARM": "", "errores": [{"tipo": "Interno", "descripcion": str(e), "linea": 0, "columna": 0}], "htmlErrores": ""}), 500
 ```
 
 
+### visitar()
+En este método se hacen las validaciones, declaraciones, asignaciones y todo el funcionamiento de las clases del tipo Instrucción y Expresión.
+```
+    def visitar_Estructura(self, nodo):
+        valores = {}
+        for nombre, expresion in nodo.campos:
+            valor = self.visitar(expresion)
+            if valor is None:
+                return None
+            valores[nombre] = valor
+        return valores
+```
 
+
+### emitir()
+En este método se genra el código ARM64 de las validaciones, declaraciones, asignaciones y todo el funcionamiento de las clases del tipo Instrucción y Expresión.
+```
+    def emitir_aritmetica(self, op):
+        if op in ('/', '%'):
+            self.usa_div_cero = True
+            self.emitir('cbz x1, .Ldiv_cero', 'división entre cero: error en ejecución')
+        if op in INSTRUCCION_ARITMETICA:
+            self.emitir(f'{INSTRUCCION_ARITMETICA[op]} x0, x0, x1', f'x0 = x0 {op} x1')
+        elif op == '/':
+            self.emitir('sdiv x0, x0, x1', 'división entera con signo (trunca hacia 0)')
+        elif op == '%':
+            self.emitir('sdiv x2, x0, x1', 'x2 = x0 / x1')
+            self.emitir('msub x0, x2, x1, x0', 'x0 = x0 - x2 * x1  (módulo)')
+```
+
+
+### compilar_texto_asm()
+En este método se compila el codigo ARM64 y genera un archivo llamado "salida.s" y se llama al metodo encargado de ensamblar y ejecutar el código.
+```
+    def compilar_texto_asm(texto_asm, tiempo_limite=TIEMPO_LIMITE):
+    with tempfile.TemporaryDirectory() as carpeta:
+        ruta = os.path.join(carpeta, 'salida.s')
+        with open(ruta, 'w', encoding='utf-8') as f:
+            f.write(texto_asm)
+        return ensamblar_y_ejecutar(ruta, tiempo_limite=tiempo_limite)
+```
+
+
+### ensamblar_y_ejecutar()
+En este método se ensambla y se ejecuta el código generado por la clase generadorARM64 y retorna un texto tipo json listo para enviar directamente al frontend con la salida generada por el código.
+```
+    def ensamblar_y_ejecutar(ruta_asm, ruta_ejecutable=None, tiempo_limite=TIEMPO_LIMITE):
+    faltantes = herramientas_faltantes()
+    if faltantes:
+        return {'ok': False, 'etapa': 'toolchain', 'codigo': 1,
+                'salida': FALTA_TOOLCHAIN.format(faltantes=', '.join(faltantes))}
+    if ruta_ejecutable is None:
+        ruta_ejecutable = os.path.splitext(ruta_asm)[0]
+    compilacion = subprocess.run(
+        [COMPILADOR, '-static', ruta_asm, '-o', ruta_ejecutable, '-lm'],  
+        capture_output=True, text=True,
+    )
+    if compilacion.returncode != 0:
+        return {'ok': False, 'etapa': 'ensamblado', 'codigo': compilacion.returncode,
+                'salida': f"El ensamblador rechazó el código generado:\n\n{compilacion.stderr}"}
+    try:
+        ejecucion = subprocess.run(
+            [EMULADOR, ruta_ejecutable],
+            capture_output=True, text=True, timeout=tiempo_limite,
+        )
+    except subprocess.TimeoutExpired as e:
+        parcial = _a_texto(e.stdout) + _a_texto(e.stderr)
+        return {'ok': False, 'etapa': 'timeout', 'codigo': -1,
+                'salida': parcial + f"\n[El programa superó {tiempo_limite} s y fue detenido]"}
+    return {'ok': ejecucion.returncode == 0, 'etapa': 'ejecucion',
+            'codigo': ejecucion.returncode,
+            'salida': ejecucion.stdout + ejecucion.stderr}
+```
 
 
 ## Diagrama de clases
@@ -512,3 +611,9 @@ def analizar():
 * Otro desafío fue el reconocimiento y la posterior ejecución de diferentes instrucciones de control de flujo o condicionales, tambien se presentaron porblemas para reconocer arreglos, slice y structs.
 
 * Uno se los desafíos que fue más dificil de solucionar fue la costrucción del AST, ya que se presentaron algunos errores al enviar los datos requeridos por las clases del AST que luego generaban una cadena de errores dificiles de úbicar y así mismo solucionar.
+
+* Los nuevos desafíos de este proyecto fueron generar el código ARM64 a partir de lo que ya se había implementado, para esto se decidió crear métodos visitantes que comunican los métodos anteriormente creados con los métodos nuevos que generan código ARM64.
+
+* El último desafio enfrentado fue el de decidir entre implementar los arreglos multidimensionales con Row Major o Column Major. Ante este dilema se eligió utilizar Row Major, ya que era mucho más fácil de implementar ya que el calculo de las posiciones es mucho más sencillo.lo que hace más fácil recorrer los arreglos.
+
+![Diagrama de Clases](row-major-order.jpg)
