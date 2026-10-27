@@ -14,14 +14,14 @@ from ast_nodes import ( Variable, Literal, Aritmetica, Comparacion, Print, Index
                         )
 
 precedence = (
-    ('left', 'OR'),
     ('left', 'AND'),
+    ('left', 'OR'),
 
     ('nonassoc', 'IGUALIGUAL', 'DIFERENTEIGUAL'),
     ('nonassoc', 'MAYOR', 'MENOR', 'MAYORIGUAL', 'MENORIGUAL'),
 
-    ('left', 'MAS', 'MENOS'),
-    ('left', 'ASTERISCO', 'BARRA', 'MOD'),
+    ('left', 'ASTERISCO', 'MENOS'),
+    ('left', 'MAS', 'BARRA', 'MOD'),
 
     ('right', 'UMINUS'),
     ('right', 'DIFERENTE'),
@@ -359,9 +359,9 @@ def p_expresion(p):
                     | llamadafuncion
                     | indexado
                     | PARENTESISIZQ expresion PARENTESISDER
-                    | expresion MAS expresion
-                    | expresion MENOS expresion
                     | expresion ASTERISCO expresion
+                    | expresion MENOS expresion
+                    | expresion MAS expresion
                     | expresion BARRA expresion
                     | expresion MOD expresion
                     | expresion MAYOR expresion
@@ -370,8 +370,8 @@ def p_expresion(p):
                     | expresion MENORIGUAL expresion
                     | expresion IGUALIGUAL expresion
                     | expresion DIFERENTEIGUAL expresion
-                    | expresion AND expresion
                     | expresion OR expresion
+                    | expresion AND expresion
                     | expresion PUNTO IDENTIFICADOR PARENTESISIZQ argumentos PARENTESISDER
                     | expresion PUNTO IDENTIFICADOR
                     | MENOS expresion %prec UMINUS
